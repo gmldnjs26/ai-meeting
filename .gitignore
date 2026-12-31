@@ -1,5 +1,16 @@
-data/
-.workspace/
-.env
-ui-refs/
+# 회의 기록 · 자료 · 저장한 시스템 프롬프트
+/data/
+/.workspace/
+# 다른 회사의 UI 이미지
+/ui-refs/
+
+/node_modules
+/.next/
+/coverage
 .DS_Store
+npm-debug.log*
+*.tsbuildinfo
+next-env.d.ts
+
+.env*
+!.env.example
