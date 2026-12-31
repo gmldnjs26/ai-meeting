@@ -11,6 +11,7 @@ import {
   phaseSchema,
   planSchema,
   saySchema,
+  stanceSchema,
   SUMMARIZER_ID,
   type Turn,
   USER_ID,
@@ -21,11 +22,13 @@ import { config } from '../config';
 import { InputError } from '../errors';
 import { writeData } from '../files';
 import { callerOf, isAvailable } from '../providers';
-import { canFinish, nextStep } from './flow';
+import { canFinish, nextStep, says } from './flow';
+import { chooseHand, collectHands } from './hands';
 import { toMarkdown } from './markdown';
 import { plainText } from './plain-text';
 import {
   closingPrompt,
+  handPrompt,
   HOST_SYSTEM,
   hostPrompt,
   sayPrompt,
@@ -43,15 +46,27 @@ const hostReplySchema = z.object({
   askTo: z.string(),
   finish: z.boolean(),
 });
-const sayReplySchema = z.object({ replyTo: z.string(), text, askTo: z.string() });
-const closingReplySchema = z.object({ text });
+const sayReplySchema = z.object({
+  replyTo: z.string(),
+  stance: stanceSchema,
+  text,
+  askTo: z.string(),
+});
+const handReplySchema = z.object({
+  will: z.number(),
+  replyTo: z.string(),
+  stance: stanceSchema,
+  text: z.string(),
+  askTo: z.string(),
+});
+const closingReplySchema = z.object({ text, changed: z.boolean(), changedBy: z.string() });
 
 type Speaker = Pick<Member, 'id' | 'name' | 'provider' | 'model'>;
 
 const ATTEMPTS = 2;
 
 /** 모델에게 묻고 답을 파싱한다. 발언이 수십 번이라 한 번의 실패로 멈추지 않게 다시 한 번 묻는다 */
-async function ask<T>(
+export async function ask<T>(
   meeting: Meeting,
   speaker: Speaker,
   system: string,
@@ -94,6 +109,10 @@ function addTurn(meeting: Meeting, turn: NewTurn) {
     askTo: null,
     issue: null,
     settled: null,
+    alsoRaised: [],
+    stance: null,
+    changed: null,
+    changedBy: null,
     ...turn,
     text: plainText(turn.text),
     id: `t${meeting.turns.length + 1}`,
@@ -129,25 +148,66 @@ async function hostTurn(meeting: Meeting) {
   });
 }
 
-async function sayTurn(meeting: Meeting, speaker: Member) {
-  const seen = meeting.turns.length;
-  const reply = await ask(
-    meeting,
-    speaker,
-    systemFor(speaker),
-    sayPrompt(meeting, speaker),
-    sayReplySchema,
-  );
+type SayReply = z.infer<typeof sayReplySchema>;
+
+function addSay(
+  meeting: Meeting,
+  author: string,
+  reply: SayReply,
+  extra: Pick<Turn, 'seen' | 'alsoRaised'>,
+) {
   const target = meeting.turns.find((t) => t.id === reply.replyTo.trim());
   const askTo = idOf(meeting, reply.askTo);
   addTurn(meeting, {
     kind: 'say',
-    author: speaker.id,
+    author,
     text: reply.text,
-    seen,
-    replyTo: target === undefined || target.author === speaker.id ? null : target.id,
-    askTo: askTo === speaker.id ? null : askTo,
+    stance: reply.stance,
+    replyTo: target === undefined || target.author === author ? null : target.id,
+    askTo: askTo === author ? null : askTo,
+    ...extra,
   });
+}
+
+/** 방금 말한 사람을 뺀 모두에게 손을 들지 묻고, 가장 말하고 싶은 사람의 말을 넣는다. 아무도 없으면 false */
+async function raisedTurn(meeting: Meeting): Promise<boolean> {
+  const seen = meeting.turns.length;
+  const last = says(meeting.turns).at(-1)?.author;
+  let open = true;
+  meeting.raising = [];
+  saveMeeting(meeting);
+  const asks = meeting.agents
+    .filter((a) => a.id !== last)
+    .map(async (speaker) => {
+      const prompt = handPrompt(meeting, speaker);
+      const reply = await ask(meeting, speaker, systemFor(speaker), prompt, handReplySchema);
+      const will = reply.text.trim() === '' ? 0 : reply.will;
+      if (open && will > 0) meeting.raising?.push(speaker.id);
+      saveMeeting(meeting);
+      return { ...reply, author: speaker.id, will };
+    });
+  try {
+    const hands = await collectHands(asks, config().handWaitSeconds * 1000);
+    const chosen = chooseHand(hands, meeting.turns.slice(0, seen), meeting.agents);
+    if (chosen === undefined) return false;
+    const alsoRaised = hands.filter((h) => h !== chosen).map((h) => h.author);
+    addSay(meeting, chosen.author, chosen, { seen, alsoRaised });
+    return true;
+  } finally {
+    open = false;
+    meeting.raising = null;
+  }
+}
+
+/** 새 쟁점에 아무도 손을 들지 않았을 때 한 사람을 지목해 말하게 한다 */
+async function calledTurn(meeting: Meeting, id: string) {
+  const seen = meeting.turns.length;
+  const speaker = meeting.agents.find((a) => a.id === id);
+  if (speaker === undefined) throw new Error('발언자를 찾지 못했어요.');
+  setSpeaking(meeting, [id]);
+  const prompt = sayPrompt(meeting, speaker);
+  const reply = await ask(meeting, speaker, systemFor(speaker), prompt, sayReplySchema);
+  addSay(meeting, id, reply, { seen, alsoRaised: [] });
 }
 
 async function debate(meeting: Meeting) {
@@ -161,14 +221,13 @@ async function debate(meeting: Meeting) {
       meeting.status = 'closing';
       return;
     }
-    if (step.kind === 'host') {
+    const spoke = step.kind === 'say' && (await raisedTurn(meeting));
+    if (step.kind === 'say' && !spoke && !step.canSkip) {
+      await calledTurn(meeting, step.fallback);
+    } else if (!spoke) {
+      // 정리할 때가 됐거나, 이 쟁점에 더 말할 사람이 없다
       setSpeaking(meeting, [HOST_ID]);
       await hostTurn(meeting);
-    } else {
-      setSpeaking(meeting, [step.speaker]);
-      const speaker = meeting.agents.find((a) => a.id === step.speaker);
-      if (speaker === undefined) throw new Error('발언자를 찾지 못했어요.');
-      await sayTurn(meeting, speaker);
     }
     setSpeaking(meeting, []);
   }
@@ -188,7 +247,15 @@ async function closing(meeting: Meeting) {
     pending.map(async (speaker) => {
       const prompt = closingPrompt(meeting, speaker);
       const reply = await ask(meeting, speaker, systemFor(speaker), prompt, closingReplySchema);
-      addTurn(meeting, { kind: 'closing', author: speaker.id, text: reply.text, seen });
+      const changedBy = idOf(meeting, reply.changedBy);
+      addTurn(meeting, {
+        kind: 'closing',
+        author: speaker.id,
+        text: reply.text,
+        seen,
+        changed: reply.changed,
+        changedBy: reply.changed && changedBy !== speaker.id ? changedBy : null,
+      });
       setSpeaking(
         meeting,
         meeting.speaking.filter((id) => id !== speaker.id),
@@ -255,9 +322,13 @@ export function createMeeting(input: unknown): Meeting {
     turns: [],
     usage: [],
     speaking: [],
+    raising: null,
     finishRequested: false,
     messages: [],
     ideas: [],
+    chat: [],
+    chatting: false,
+    chatError: null,
     errors: [],
   };
   void run(meeting);

@@ -1,6 +1,6 @@
 import { type MeetingView, meetingViewSchema } from '@/api/schema';
 
-import { agentName, currentStep, issuesOf } from './view';
+import { agentName, currentStep, issueNumber, issuesOf, waitedBefore } from './view';
 
 const view = (patch: object = {}): MeetingView =>
   meetingViewSchema.parse({
@@ -37,10 +37,29 @@ test('참가자가 아닌 사람의 이름', () => {
   expect(agentName(view(), 'host')).toBe('사회자');
   expect(agentName(view(), 'zz')).toBe('zz');
 });
+const say = (author: string, alsoRaised: string[] = []) => ({
+  ...host(null, null),
+  kind: 'say',
+  author,
+  alsoRaised,
+});
+
 test('쟁점의 결론은 다음 사회자 발언에서 가져온다', () => {
-  const turns = [host('첫째', null), host('둘째', '첫째 결론'), host(null, '둘째 결론')];
-  expect(issuesOf(view({ turns }))).toEqual([
-    { issue: '첫째', settled: '첫째 결론' },
-    { issue: '둘째', settled: '둘째 결론' },
+  const turns = [host('첫째', null), host('둘째', '첫째 결론')];
+  const first = { issue: '첫째', settled: '첫째 결론', state: 'settled' };
+  const second = { issue: '둘째', settled: null };
+  expect(issuesOf(view({ turns }))).toEqual([first, { ...second, state: 'open' }]);
+  expect(issuesOf(view({ turns, status: 'done' }))).toEqual([
+    first,
+    { ...second, state: 'unsettled' },
   ]);
+});
+test('쟁점 번호는 끝내는 사회자 발언에서 늘지 않는다', () => {
+  const { turns } = view({ turns: [host('첫째', null), host('둘째', '결론'), host(null, '결론')] });
+  expect(turns.map((t) => issueNumber(turns, t))).toEqual([1, 2, 2]);
+});
+test('기다린 횟수는 말하고 나면 다시 센다', () => {
+  const { turns } = view({ turns: [say('a2', ['a1']), say('a3', ['a1']), say('a1'), say('a2')] });
+  expect(waitedBefore(turns, turns[2], 'a1')).toBe(2);
+  expect(waitedBefore(turns, undefined, 'a1')).toBe(0);
 });

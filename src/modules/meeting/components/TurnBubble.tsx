@@ -3,7 +3,9 @@ import { cn } from '@/lib/cn';
 import { toneOf } from '@/modules/_common/components/Avatar';
 
 import { agentIndex, agentName } from '../utils/view';
+import { HandsNote } from './HandsNote';
 import { Speech } from './Speech';
+import { StanceNote } from './StanceNote';
 
 interface Props {
   view: MeetingView;
@@ -19,15 +21,17 @@ export function TurnBubble({ view, turn, chars }: Props) {
   const target =
     turn.replyTo === previous?.id ? undefined : view.turns.find((t) => t.id === turn.replyTo);
   return (
-    <Speech view={view} author={turn.author}>
-      <div className="w-fit max-w-full rounded-xl rounded-tl-sm border border-separator bg-well px-4 py-2.5">
-        {turn.kind === 'closing' && (
-          <p className="mb-1 text-[13px] font-semibold text-accent">마지막 입장</p>
+    <Speech view={view} author={turn.author} note={<StanceNote view={view} turn={turn} />}>
+      <div
+        className={cn(
+          'w-fit max-w-full rounded-xl rounded-tl-sm border px-4 py-2.5',
+          toneOf(agentIndex(view, turn.author)).bubble,
         )}
+      >
         {target !== undefined && (
           <p
             className={cn(
-              'mb-2 line-clamp-1 border-l-3 border-separator pl-2.5 text-[13px] text-label-secondary',
+              'mb-2 line-clamp-1 border-l-3 border-separator pl-2.5 text-[13px] text-label/80',
               view.agents.some((a) => a.id === target.author) &&
                 toneOf(agentIndex(view, target.author)).rail,
             )}
@@ -37,6 +41,7 @@ export function TurnBubble({ view, turn, chars }: Props) {
         )}
         <p className="whitespace-pre-wrap">{turn.text.slice(0, chars)}</p>
       </div>
+      {chars >= turn.text.length && <HandsNote view={view} turn={turn} />}
     </Speech>
   );
 }

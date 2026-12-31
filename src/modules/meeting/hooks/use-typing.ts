@@ -2,9 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
-import type { Turn } from '@/api/schema';
-
-import { advanceTyping, CHARS_PER_SECOND, type TypingState } from '../utils/typing';
+import { advanceTyping, CHARS_PER_SECOND, type Spoken, type TypingState } from '../utils/typing';
 
 const TICK_MS = 40;
 
@@ -12,7 +10,7 @@ const TICK_MS = 40;
  * 새로 온 발언을 한 글자씩 찍는다. 화면을 열 때 이미 있던 발언은 바로 보여 준다.
  * 서버는 완성된 발언을 한 번에 보내므로 찍는 것은 화면에서만 일어난다.
  */
-export function useTyping(turns: readonly Turn[]): TypingState {
+export function useTyping(turns: readonly Spoken[]): TypingState {
   const [state, setState] = useState<TypingState>({ shown: turns.length, chars: 0 });
   const waiting = state.shown < turns.length;
 

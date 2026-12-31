@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="ko" className="antialiased">
-      <body className="flex min-h-dvh flex-col text-[15px] leading-[1.65] break-keep wrap-anywhere text-label lg:h-dvh">
+      <body className="flex h-dvh flex-col text-[15px] leading-[1.65] break-keep wrap-anywhere text-label">
         <QueryProvider>
           <header className="flex items-center gap-2 border-b border-separator px-4 py-3">
             <h1 className="mr-auto text-xl leading-snug font-bold">

@@ -70,6 +70,11 @@ export type Plan = z.infer<typeof planSchema>;
 export const HOST_ID = 'host';
 export const USER_ID = 'user';
 export const SUMMARIZER_ID = 'summarizer';
+/** 끝난 회의를 두고 사용자와 이야기하는 모델 */
+export const ADVISOR_ID = 'advisor';
+
+/** 상대의 말에 어떻게 답하는가. `state`는 답하는 상대 없이 주장하는 것이다 */
+export const stanceSchema = z.enum(['agree', 'partial', 'rebut', 'ask', 'state']);
 
 /**
  * 발언 하나. 채팅의 말풍선 하나다.
@@ -91,6 +96,13 @@ export const turnSchema = z.object({
   settled: z.string().nullable(),
   /** 이 발언을 쓸 때 읽은 발언 수. 그 뒤에 온 사용자의 말은 아직 아무도 못 읽었다 */
   seen: z.number(),
+  /** 함께 손을 들었지만 발언권을 얻지 못한 참가자의 id */
+  alsoRaised: z.array(z.string()).default([]),
+  /** 옛 회의와 참가자가 아닌 사람의 발언은 null */
+  stance: stanceSchema.nullable().default(null),
+  /** 마지막 입장에서 생각이 바뀌었는지와 누구 때문인지 */
+  changed: z.boolean().nullable().default(null),
+  changedBy: z.string().nullable().default(null),
 });
 export type Turn = z.infer<typeof turnSchema>;
 
@@ -144,11 +156,21 @@ export const legacyIdeaSchema = z.object({
   author: z.string(),
 });
 
+// ---------- 회의가 끝난 뒤의 상의 ----------
+
+export const chatMessageSchema = z.object({
+  id: z.string(),
+  author: z.enum([USER_ID, ADVISOR_ID]),
+  text: z.string(),
+  at: z.string(),
+});
+export type ChatMessage = z.infer<typeof chatMessageSchema>;
+
 // ---------- 비용 ----------
 
 /** 모델을 한 번 부를 때 쓴 양 */
 export const usageSchema = z.object({
-  /** 참가자의 id, `host` 또는 `summarizer` */
+  /** 참가자의 id, `host`, `summarizer` 또는 `advisor` */
   author: z.string(),
   provider: providerIdSchema,
   model: z.string(),
@@ -177,12 +199,20 @@ export const meetingSchema = z.object({
   usage: z.array(usageSchema).default([]),
   /** 지금 답을 쓰고 있는 사람의 id */
   speaking: z.array(z.string()).default([]),
+  /** 발언권을 정하는 중일 때 지금까지 손을 든 사람의 id */
+  raising: z.array(z.string()).nullable().default(null),
   /** 사용자가 토론을 끝내고 정리하라고 했다 */
   finishRequested: z.boolean().default(false),
   messages: z.array(legacyMessageSchema).default([]),
   ideas: z.array(legacyIdeaSchema).default([]),
   pick: z.object({ ideaIds: z.array(z.string()), note: z.string() }).optional(),
   result: planSchema.optional(),
+  /** 기획안을 두고 나눈 대화 */
+  chat: z.array(chatMessageSchema).default([]),
+  /** 상의의 답을 쓰고 있다 */
+  chatting: z.boolean().default(false),
+  /** 마지막 질문에 답하지 못한 이유 */
+  chatError: z.string().nullable().default(null),
   errors: z.array(z.string()),
   /** `status`가 `error`일 때 다시 시작할 단계 */
   failedPhase: phaseSchema.optional(),

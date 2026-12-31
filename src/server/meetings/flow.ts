@@ -9,7 +9,11 @@ const DUEL_LIMIT = 4;
 
 export const says = (turns: readonly Turn[]) => turns.filter((t) => t.kind === 'say');
 
-export type Step = { kind: 'host' } | { kind: 'say'; speaker: string } | { kind: 'close' };
+export type Step =
+  | { kind: 'host' }
+  /** 손을 든 사람이 말한다. 새 쟁점에 아무도 손을 들지 않으면 건너뛰지 않고 `fallback`이 말한다 */
+  | { kind: 'say'; fallback: string; canSkip: boolean }
+  | { kind: 'close' };
 
 /** 다음에 할 일. 저장된 발언만 보고 정하므로 멈췄다 이어도, 서버가 꺼졌다 켜져도 결과가 같다 */
 export function nextStep(
@@ -24,14 +28,15 @@ export function nextStep(
   // 끝내기로 한 사회자는 새 쟁점을 열지 않는다
   if (turns[lastHost].issue === null) return { kind: 'close' };
   if (says(turns.slice(lastHost)).length >= SAYS_PER_ISSUE) return { kind: 'host' };
-  return { kind: 'say', speaker: nextSpeaker(turns, agents) };
+  const canSkip = says(turns.slice(lastHost)).length > 0;
+  return { kind: 'say', fallback: nextSpeaker(turns, agents), canSkip };
 }
 
 /**
- * 지목받은 사람이 바로 답한다. 아무도 지목하지 않았으면 반박당한 사람이 답한다.
+ * 말하고 싶은 정도가 같을 때 먼저 말할 사람. 지목받은 사람이 바로 답한다. 아무도 지목하지 않았으면 반박당한 사람이 답한다.
  * 첫 바퀴에는 모두 한 번씩 말하고, 두 사람만 길게 주고받으면 가장 적게 말한 사람에게 넘긴다.
  */
-function nextSpeaker(turns: readonly Turn[], agents: readonly Pick<Member, 'id'>[]): string {
+export function nextSpeaker(turns: readonly Turn[], agents: readonly Pick<Member, 'id'>[]): string {
   const spoken = says(turns);
   const last = turns.findLast((t) => t.kind === 'say' || t.kind === 'host');
   const count = (id: string) => spoken.filter((t) => t.author === id).length;

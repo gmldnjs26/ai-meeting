@@ -1,6 +1,6 @@
 import { type Meeting, meetingSchema } from '@/api/schema';
 
-import { hostPrompt, sayPrompt, summaryPrompt, systemFor } from './prompts';
+import { advisorPrompt, hostPrompt, sayPrompt, summaryPrompt, systemFor } from './prompts';
 
 const turn = (patch: object) => ({
   at: '',
@@ -51,4 +51,26 @@ test('자료와 대화는 모든 프롬프트에 들어간다', () => {
 });
 test('시스템 프롬프트가 비어도 이름과 토론 규칙은 들어간다', () => {
   expect(systemFor({ name: '기획자', prompt: '' })).toMatch(/"기획자"이다\.\n\n토론 규칙/);
+});
+
+test('상의하는 모델은 자료, 토론, 기획안, 앞선 상의를 모두 받는다', () => {
+  const result = {
+    title: '냉장고 앱',
+    summary: '',
+    reasons: [],
+    plan: [],
+    disagreements: [],
+    risks: [],
+    nextActions: [],
+  };
+  const chat = [
+    { id: 'c1', author: 'user', text: '왜 앱이야?', at: '' },
+    { id: 'c2', author: 'advisor', text: '기획자가 밀었어요', at: '' },
+    { id: 'c3', author: 'user', text: '웹은 어때?', at: '' },
+  ];
+  const prompt = advisorPrompt(meetingSchema.parse({ ...meeting, status: 'done', result, chat }));
+  expect(prompt).toContain('자료 본문');
+  expect(prompt).toContain('[t3] 전략가 → t2에 답함: 아니요');
+  expect(prompt).toContain('냉장고 앱');
+  expect(prompt).toContain('사용자: 왜 앱이야?\n\n너: 기획자가 밀었어요\n\n사용자: 웹은 어때?');
 });

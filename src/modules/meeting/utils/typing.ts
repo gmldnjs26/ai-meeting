@@ -11,7 +11,7 @@ export interface TypingState {
   chars: number;
 }
 
-type Spoken = Pick<Turn, 'kind' | 'text' | 'issue' | 'settled'>;
+export type Spoken = Pick<Turn, 'kind' | 'text' | 'issue' | 'settled'>;
 
 /** 사회자의 발언은 결론 → 쟁점 → 말의 순서로 이어서 찍는다 */
 export const turnParts = ({ settled, issue, text }: Spoken) => ({

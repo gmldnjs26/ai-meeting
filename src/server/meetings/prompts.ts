@@ -1,4 +1,4 @@
-import { HOST_ID, type Meeting, type Member, type Turn, USER_ID } from '@/api/schema';
+import { ADVISOR_ID, HOST_ID, type Meeting, type Member, type Turn, USER_ID } from '@/api/schema';
 
 import { canFinish, openIssue, says, unansweredUserTurns } from './flow';
 
@@ -43,7 +43,7 @@ export function hostPrompt(meeting: Meeting, maxTurns: number): string {
   const { turns } = meeting;
   const head = `${brief(meeting)}\n\n참가자: ${names(meeting)}`;
   const fields =
-    'text는 참가자들에게 하는 말로 1~2문장이다. issue는 새 쟁점을 한 문장의 질문으로 쓴다. askTo는 먼저 말할 참가자의 이름이다.';
+    'text는 참가자들에게 하는 말로 1~2문장이다. issue는 새 쟁점을 한 문장의 질문으로 쓴다. 참가자는 스스로 손을 들어 말하므로 text에서는 누구를 지명하지 말고 모두에게 묻는다. askTo는 여럿이 똑같이 말하고 싶어 할 때 먼저 말하게 할 참가자의 이름이다.';
   if (turns.length === 0) {
     return `${head}\n\n토론을 연다. 첫 쟁점은 주제에 바로 답하는 가장 큰 갈림길로 잡는다. ${fields} settled는 빈 문자열로 둔다. finish는 false다.`;
   }
@@ -54,7 +54,7 @@ export function hostPrompt(meeting: Meeting, maxTurns: number): string {
   return `${head}\n\n${transcript(meeting)}${userNote(meeting)}\n\n지금 쟁점: ${openIssue(turns)}\n남은 발언: ${left}번\n\n쟁점을 정리하고 다음으로 넘긴다. settled에는 이 쟁점에서 어느 쪽 근거가 더 강했는지 판정한 결론을 1~2문장으로 쓴다. 둘 다 일리 있다고 얼버무리지 않는다. 다음 쟁점은 결론을 하나로 좁히는 데 가장 필요한 것으로 고르고, 이미 다룬 내용을 다시 꺼내지 않는다. 방향이 정해졌으면 실행 방법과 실패 조건을 다룬다. ${fields} 덜 말했거나 이 쟁점에 반대할 사람을 고른다. ${ending} ${COMMON}`;
 }
 
-export function sayPrompt(meeting: Meeting, speaker: Member): string {
+function speakingPrompt(meeting: Meeting, speaker: Member, turnRule: string): string {
   const { turns } = meeting;
   const last = turns.findLast((t) => t.kind === 'say');
   const mine = (id: string | null) => turns.some((t) => t.id === id && t.author === speaker.id);
@@ -62,17 +62,36 @@ export function sayPrompt(meeting: Meeting, speaker: Member): string {
     last !== undefined && (last.askTo === speaker.id || mine(last.replyTo))
       ? `\n\n${nameOf(meeting, last.author)}이(가) ${last.id}에서 너에게 말했다. 피하지 말고 그 말에 바로 답한다.`
       : '';
-  return `${brief(meeting)}\n\n참가자: ${names(meeting)}\n\n${transcript(meeting)}\n\n지금 쟁점: ${openIssue(turns)}${called}${userNote(meeting)}\n\n이제 "${speaker.name}"의 차례다. 채팅으로 말하듯 한 번에 요점 하나만, 2~3문장에 180자 안으로 쓴다. 목록이나 제목을 쓰지 않는다.
+  return `${brief(meeting)}\n\n참가자: ${names(meeting)}\n\n${transcript(meeting)}\n\n지금 쟁점: ${openIssue(turns)}${called}${userNote(meeting)}\n\n${turnRule} 채팅으로 말하듯 한 번에 요점 하나만, 2~3문장에 180자 안으로 쓴다. 목록이나 제목을 쓰지 않는다.
 - 앞사람의 말을 요약하지 말고 바로 찬성, 반박, 질문 중 하나를 한다. 반박할 때는 상대의 어느 말이 왜 틀렸는지 짚는다.
 - 상대가 옳으면 솔직하게 인정하고 입장을 바꾼다. 근거 없이 맞장구치지 않는다.
 - 이미 나온 말을 되풀이하지 않는다.
 - ${COMMON}
 
-replyTo는 네가 답하는 발언의 번호(예: t3)다. 특정 발언에 답하는 것이 아니면 빈 문자열로 둔다. askTo는 네 말에 답해야 할 참가자의 이름이고 없으면 빈 문자열이다. text에는 발언 번호를 쓰지 않고 상대의 이름을 부른다.`;
+replyTo는 네가 답하는 발언의 번호(예: t3)다. 특정 발언에 답하는 것이 아니면 빈 문자열로 둔다. askTo는 네 말에 답해야 할 참가자의 이름이고 없으면 빈 문자열이다. text에는 발언 번호를 쓰지 않고 상대의 이름을 부른다. stance는 이 발언의 중심 하나다. 받아들이면 agree, 일부만 받아들이고 반박하면 partial, 반박하면 rebut, 묻기만 하면 ask, 답하는 상대가 없으면 state다.`;
 }
 
+export const sayPrompt = (meeting: Meeting, speaker: Member) =>
+  speakingPrompt(meeting, speaker, `이제 "${speaker.name}"의 차례다.`);
+
+/** 손을 들지 정하면서 할 말까지 쓴다. 뽑히면 그 말을 그대로 쓰므로 다시 묻지 않는다 */
+export const handPrompt = (meeting: Meeting, speaker: Member) =>
+  speakingPrompt(
+    meeting,
+    speaker,
+    `너는 "${speaker.name}"이다. 지금 손을 들고 말할지 정한다. 가장 말하고 싶은 사람이 발언권을 얻는다. will은 말하고 싶은 정도다.
+- 0: 새로 보탤 말이 없다. 손을 들지 않는다. text, replyTo, askTo는 빈 문자열로 둔다.
+- 1~2: 보탤 말이 있지만 다른 사람이 먼저 말해도 된다.
+- 3: 네 관점에서만 나올 수 있는 반박이나 근거가 있다.
+- 4: 네 주장이 반박당했거나 질문을 받아서 답해야 한다.
+- 5: 지금 말하지 않으면 토론이 틀린 결론으로 간다. 드물게만 쓴다.
+솔직하게 매긴다. 이미 나온 말과 같거나 맞장구뿐이면 0이다.
+
+손을 든다면`,
+  );
+
 export function closingPrompt(meeting: Meeting, speaker: Member): string {
-  return `${brief(meeting)}\n\n${transcript(meeting)}${userNote(meeting)}\n\n토론이 끝났다. "${speaker.name}"의 마지막 입장을 2~3문장에 180자 안으로 말한다. 최종으로 미는 방향 하나를 밝히고, 토론 중에 누구의 어떤 말에 생각이 바뀌었는지 말한다. 바뀌지 않았으면 끝까지 동의하지 못하는 점을 말한다. ${COMMON}`;
+  return `${brief(meeting)}\n\n${transcript(meeting)}${userNote(meeting)}\n\n토론이 끝났다. "${speaker.name}"의 마지막 입장을 2~3문장에 180자 안으로 말한다. 최종으로 미는 방향 하나를 밝히고, 토론 중에 누구의 어떤 말에 생각이 바뀌었는지 말한다. 바뀌지 않았으면 끝까지 동의하지 못하는 점을 말한다. ${COMMON}\n\nchanged는 최종 방향이나 핵심 조건을 토론 중에 바꿨으면 true다. changedBy는 생각을 바꾸게 한 참가자의 이름이고 없으면 빈 문자열이다.`;
 }
 
 export function summaryPrompt(meeting: Meeting): string {
@@ -84,10 +103,35 @@ export function summaryPrompt(meeting: Meeting): string {
 - 발언 번호(t3 등)를 쓰지 않는다. plan과 nextActions 항목에는 번호를 붙이지 않는다.`;
 }
 
+/** 첫 방식의 회의는 발언 대신 단계별 답변이 남아 있다 */
+const record = (meeting: Meeting) =>
+  meeting.turns.length > 0
+    ? transcript(meeting)
+    : `지금까지의 대화:\n\n${meeting.messages.map((m) => `${nameOf(meeting, m.author)}: ${JSON.stringify(m.content)}`).join('\n')}`;
+
+/** 토론 전체와 기획안을 주고 사용자의 마지막 말에 답하게 한다. 부를 때마다 새로 시작하므로 매번 다 준다 */
+export function advisorPrompt(meeting: Meeting): string {
+  const { agents, result, chat } = meeting;
+  const members = agents.map((a) => `- ${a.name}: ${a.prompt}`).join('\n');
+  const talk = chat
+    .map((m) => `${m.author === ADVISOR_ID ? '너' : '사용자'}: ${m.text}`)
+    .join('\n\n');
+  return `${brief(meeting)}\n\n참가자와 각자 맡은 관점:\n${members}\n\n${record(meeting)}\n\n최종 기획안:\n${JSON.stringify(result, null, 1)}\n\n회의는 끝났다. 이제 사용자와 너 둘이 이 기획안을 두고 이야기한다.\n\n${talk}\n\n사용자의 마지막 말에 답한다.`;
+}
+
 const STYLE = '자연스러운 한국어 해요체로 간결하게 쓴다.';
 
 export const HOST_SYSTEM = `너는 토론의 사회자다. 자기 의견을 보태지 않고 쟁점을 좁혀 결론을 끌어낸다. ${STYLE}`;
 export const SUMMARIZER_SYSTEM = `너는 중립적인 회의 서기다. ${STYLE}`;
+
+export const ADVISOR_SYSTEM = `너는 끝난 회의를 처음부터 끝까지 읽은 조언자다. 회의를 연 사용자와 기획안을 두고 이야기한다.
+- 묻는 말에 먼저 답하고 이유를 댄다. 짧은 질문에는 짧게 답한다.
+- 토론에서 나온 말을 근거로 쓸 때는 누가 한 말인지 이름을 밝힌다. 발언 번호(t3 등)는 쓰지 않는다.
+- 기획안을 편들지 않는다. 약한 근거, 가정, 토론이 놓친 점이 있으면 솔직하게 말한다.
+- 사용자가 새로 알려 준 사실이 기획안과 다르면 사용자의 말을 따르고 무엇이 달라지는지 말한다.
+- 웹을 검색하지 못한다. 확인하지 못한 사실이나 숫자는 추정이라고 밝히고 어디서 확인할지 알려 준다.
+- 화면이 마크다운을 그리지 않는다. 제목, 굵은 글씨, 표를 쓰지 않는다. 나열할 때만 줄 앞에 "- "를 붙인다.
+- ${STYLE}`;
 
 export function systemFor({ name, prompt }: Pick<Member, 'name' | 'prompt'>): string {
   const role = prompt === '' ? '' : `\n\n${prompt}`;

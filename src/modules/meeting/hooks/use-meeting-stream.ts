@@ -9,7 +9,8 @@ export function useMeetingStream(initial: MeetingView) {
   const [view, setView] = useState(initial);
   const [disconnected, setDisconnected] = useState(false);
   const { id } = initial;
-  const finished = view.status === 'done';
+  // 끝난 회의는 상의의 답을 기다리는 동안만 다시 잇는다
+  const finished = view.status === 'done' && !view.chatting;
 
   useEffect(() => {
     if (finished) return;
@@ -24,5 +25,5 @@ export function useMeetingStream(initial: MeetingView) {
     return () => source.close();
   }, [id, finished]);
 
-  return { view, disconnected: disconnected && !finished };
+  return { view, setView, disconnected: disconnected && !finished };
 }

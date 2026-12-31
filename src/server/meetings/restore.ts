@@ -40,14 +40,21 @@ function closeOldProgress(raw: unknown): unknown {
   };
 }
 
+/** 답을 쓰던 중에 꺼졌으면 다시 물을 수 있게 한다 */
+const closeChat = (meeting: Meeting): Meeting =>
+  meeting.chatting
+    ? { ...meeting, chatting: false, chatError: '서버가 중간에 종료됐어요.' }
+    : meeting;
+
 /** 디스크의 회의를 되살린다. 서버가 회의 도중 꺼졌으면 이어서 돌릴 수 있게 멈춘 단계를 남긴다 */
 export function restoreMeeting(raw: unknown): Meeting {
-  const meeting = meetingSchema.parse(closeOldProgress(upgrade(raw)));
+  const meeting = closeChat(meetingSchema.parse(closeOldProgress(upgrade(raw))));
   const running = phaseSchema.safeParse(meeting.status);
-  if (!running.success) return { ...meeting, speaking: [] };
+  if (!running.success) return { ...meeting, speaking: [], raising: null };
   return {
     ...meeting,
     speaking: [],
+    raising: null,
     status: 'error',
     failedPhase: running.data,
     errors: ['서버가 중간에 종료됐어요.'],

@@ -1,6 +1,7 @@
 {
   "timeoutSeconds": 240,
   "maxTurns": 30,
+  "handWaitSeconds": 40,
   "summarizer": {
     "provider": "claude",
     "model": "opus"
