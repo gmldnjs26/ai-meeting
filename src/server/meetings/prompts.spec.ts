@@ -1,43 +1,54 @@
-import type { Meeting } from '@/api/schema';
+import { type Meeting, meetingSchema } from '@/api/schema';
 
-import { promptFor, systemFor } from './prompts';
+import { hostPrompt, sayPrompt, summaryPrompt, systemFor } from './prompts';
 
-const meeting: Meeting = {
+const turn = (patch: object) => ({
+  at: '',
+  replyTo: null,
+  askTo: null,
+  issue: null,
+  settled: null,
+  seen: 0,
+  ...patch,
+});
+const meeting: Meeting = meetingSchema.parse({
   id: 'x',
   topic: '냉장고',
   createdAt: '2026-01-01T00:00:00.000Z',
-  status: 'critique',
+  status: 'debate',
   agents: [
     { id: 'a1', name: '기획자', provider: 'claude', model: 'opus', prompt: '' },
     { id: 'a2', name: '전략가', provider: 'gemini', model: 'g', prompt: '' },
   ],
   materials: [{ name: 'memo.txt', text: '자료 본문' }],
-  messages: [],
-  ideas: [
-    { id: 'I1', title: '내 것', description: '', author: 'a1' },
-    { id: 'I2', title: '남의 것', description: '', author: 'a2' },
+  turns: [
+    turn({ id: 't1', kind: 'host', author: 'host', text: '시작', issue: '무엇을 만들까?' }),
+    turn({ id: 't2', kind: 'say', author: 'a1', text: '앱이요', seen: 1 }),
+    turn({ id: 't3', kind: 'say', author: 'a2', text: '아니요', replyTo: 't2', seen: 2 }),
   ],
-  pick: { ideaIds: ['I2'], note: '작게' },
   errors: [],
-};
+});
 
-test('비판 단계는 자기 아이디어와 작성자 이름을 숨긴다', () => {
-  const prompt = promptFor('critique', meeting, 'a1');
-  expect(prompt).toContain('[I2] 남의 것');
-  expect(prompt).not.toContain('내 것');
-  expect(prompt).not.toContain('전략가');
+test('반박당한 사람에게는 그 말에 답하라고 한다', () => {
+  expect(sayPrompt(meeting, meeting.agents[0])).toContain('전략가이(가) t3에서 너에게 말했다');
+  expect(sayPrompt(meeting, meeting.agents[1])).not.toContain('너에게 말했다');
 });
-test('발전 단계는 고른 아이디어와 사용자의 방향만 전한다', () => {
-  const prompt = promptFor('refine', meeting, 'a1');
-  expect(prompt).toContain('남의 것');
-  expect(prompt).toContain('사용자가 정한 방향: 작게');
-  expect(prompt).not.toContain('내 것');
+test('사용자가 끼어들면 먼저 답하라고 한다', () => {
+  const user = turn({ id: 't4', kind: 'user', author: 'user', text: '예산은 0원', seen: 3 });
+  const next = meetingSchema.parse({ ...meeting, turns: [...meeting.turns, user] });
+  expect(sayPrompt(next, next.agents[0])).toContain('사용자가 방금 말했다(t4)');
 });
-test('자료는 모든 단계에 들어간다', () => {
-  for (const phase of ['ideate', 'critique', 'refine', 'summarize'] as const) {
-    expect(promptFor(phase, meeting, 'a1')).toContain('<자료 이름="memo.txt">\n자료 본문');
+test('자료와 대화는 모든 프롬프트에 들어간다', () => {
+  const prompts = [
+    hostPrompt(meeting, 30),
+    sayPrompt(meeting, meeting.agents[0]),
+    summaryPrompt(meeting),
+  ];
+  for (const prompt of prompts) {
+    expect(prompt).toContain('<자료 이름="memo.txt">\n자료 본문');
+    expect(prompt).toContain('[t3] 전략가 → t2에 답함: 아니요');
   }
 });
-test('시스템 프롬프트가 비어도 이름과 회의 규칙은 들어간다', () => {
-  expect(systemFor({ name: '기획자', prompt: '' })).toMatch(/"기획자"이다\.\n\n회의 규칙/);
+test('시스템 프롬프트가 비어도 이름과 토론 규칙은 들어간다', () => {
+  expect(systemFor({ name: '기획자', prompt: '' })).toMatch(/"기획자"이다\.\n\n토론 규칙/);
 });

@@ -8,6 +8,15 @@ const outputSchema = z.object({
   subtype: z.string().optional(),
   result: z.unknown().optional(),
   structured_output: z.unknown().optional(),
+  total_cost_usd: z.number().nullable().catch(null),
+  usage: z
+    .object({
+      input_tokens: z.number(),
+      cache_creation_input_tokens: z.number().default(0),
+      cache_read_input_tokens: z.number().default(0),
+      output_tokens: z.number(),
+    })
+    .optional(),
 });
 
 /** 로그인된 `claude` CLI. 도구 · 설정 · MCP를 모두 끄고 답변만 받는다 */
@@ -20,5 +29,17 @@ export const callClaude: CallModel = async ({ model, system, prompt, schema }) =
   if (output.is_error || !output.structured_output) {
     throw new Error(`Claude 오류: ${String(output.result ?? output.subtype).slice(0, 300)}`);
   }
-  return output.structured_output;
+  const { usage } = output;
+  return {
+    answer: output.structured_output,
+    usage: {
+      inputTokens:
+        (usage?.input_tokens ?? 0) +
+        (usage?.cache_creation_input_tokens ?? 0) +
+        (usage?.cache_read_input_tokens ?? 0),
+      outputTokens: usage?.output_tokens ?? 0,
+      // CLI가 공개 API 단가로 계산해 준다
+      costUsd: output.total_cost_usd,
+    },
+  };
 };

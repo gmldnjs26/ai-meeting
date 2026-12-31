@@ -1,5 +1,6 @@
 {
   "timeoutSeconds": 240,
+  "maxTurns": 30,
   "summarizer": {
     "provider": "claude",
     "model": "opus"
@@ -12,8 +13,8 @@
       "fable"
     ],
     "gemini": [
-      "gemini-4-neon-high",
       "gemini-4-neon-medium",
+      "gemini-4-neon-high",
       "gemini-4-neon-low",
       "gemini-4-carbon-high",
       "gemini-helium-high",
@@ -25,5 +26,27 @@
       "meta/muse-glimmer-1.5",
       "meta/muse-ember-1.1"
     ]
+  },
+  "prices": {
+    "gemini-4-neon": {
+      "input": 3,
+      "cachedInput": 0.15,
+      "output": 15
+    },
+    "gemini-4-carbon": {
+      "input": 4,
+      "cachedInput": 0.2,
+      "output": 20
+    },
+    "gemini-helium": {
+      "input": 1.5,
+      "cachedInput": 0.075,
+      "output": 7.5
+    },
+    "gemini-4-hydrogen": {
+      "input": 1.5,
+      "cachedInput": 0.075,
+      "output": 7.5
+    }
   }
 }

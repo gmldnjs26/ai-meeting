@@ -23,13 +23,31 @@ function upgrade(raw: unknown): unknown {
   return { materials: [], ...rest, agents };
 }
 
+/** 토론 방식 이전의 진행 단계. 이 단계에서 멈춘 회의는 이을 엔진이 없다 */
+const oldProgressSchema = z.looseObject({
+  status: z.enum(['ideate', 'critique', 'pick', 'refine', 'summarize', 'error']),
+  turns: z.undefined().optional(),
+});
+
+function closeOldProgress(raw: unknown): unknown {
+  const old = oldProgressSchema.safeParse(raw);
+  if (!old.success) return raw;
+  return {
+    ...old.data,
+    status: 'error',
+    failedPhase: undefined,
+    errors: ['예전 방식의 회의라 이어서 할 수 없어요. 같은 주제로 새 회의를 시작하세요.'],
+  };
+}
+
 /** 디스크의 회의를 되살린다. 서버가 회의 도중 꺼졌으면 이어서 돌릴 수 있게 멈춘 단계를 남긴다 */
 export function restoreMeeting(raw: unknown): Meeting {
-  const meeting = meetingSchema.parse(upgrade(raw));
+  const meeting = meetingSchema.parse(closeOldProgress(upgrade(raw)));
   const running = phaseSchema.safeParse(meeting.status);
-  if (!running.success) return meeting;
+  if (!running.success) return { ...meeting, speaking: [] };
   return {
     ...meeting,
+    speaking: [],
     status: 'error',
     failedPhase: running.data,
     errors: ['서버가 중간에 종료됐어요.'],

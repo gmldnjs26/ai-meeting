@@ -7,7 +7,14 @@ import { providerIdSchema } from '@/api/schema';
 
 const configSchema = z.object({
   timeoutSeconds: z.number().positive(),
+  /** 토론에서 참가자들이 말하는 횟수의 상한 */
+  maxTurns: z.number().int().positive(),
   summarizer: z.object({ provider: providerIdSchema, model: z.string() }),
+  /** 100만 토큰당 달러. 사용량만 알려 주는 Gemini의 비용을 계산한다 */
+  prices: z.record(
+    z.string(),
+    z.object({ input: z.number(), cachedInput: z.number(), output: z.number() }),
+  ),
   models: z.record(providerIdSchema, z.array(z.string()).min(1)),
 });
 

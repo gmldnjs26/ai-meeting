@@ -5,6 +5,13 @@ import type { CallModel } from './types';
 
 const outputSchema = z.object({
   choices: z.array(z.object({ message: z.object({ content: z.string().min(1) }) })).min(1),
+  usage: z
+    .object({
+      prompt_tokens: z.number(),
+      completion_tokens: z.number(),
+      cost: z.number().nullable().default(null),
+    })
+    .optional(),
 });
 
 /** OpenRouter API. `OPENROUTER_API_KEY`가 있어야 한다 */
@@ -30,5 +37,13 @@ export const callMuse: CallModel = async ({ model, system, prompt, schema }) => 
   });
   const body = await response.text();
   if (!response.ok) throw new Error(`Muse 오류 (HTTP ${response.status}): ${body.slice(0, 300)}`);
-  return JSON.parse(outputSchema.parse(JSON.parse(body)).choices[0].message.content);
+  const { choices, usage } = outputSchema.parse(JSON.parse(body));
+  return {
+    answer: JSON.parse(choices[0].message.content),
+    usage: {
+      inputTokens: usage?.prompt_tokens ?? 0,
+      outputTokens: usage?.completion_tokens ?? 0,
+      costUsd: usage?.cost ?? null,
+    },
+  };
 };

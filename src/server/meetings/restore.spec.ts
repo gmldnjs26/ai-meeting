@@ -9,19 +9,27 @@ const base = {
   ideas: [],
   errors: [],
 };
+const current = { ...base, agents: [], materials: [], turns: [] };
 
 test('첫 버전의 회의를 지금 형태로 바꾼다', () => {
   const meeting = restoreMeeting({ ...base, participants: ['claude'], roles: { claude: '역할' } });
   expect(meeting.agents).toEqual([
     { id: 'claude', name: 'Claude', provider: 'claude', model: '', prompt: '역할' },
   ]);
-  expect(meeting.materials).toEqual([]);
+  expect(meeting).toMatchObject({ status: 'done', materials: [], turns: [] });
 });
-test('진행 중이던 회의는 멈춘 단계에서 다시 시작할 수 있게 한다', () => {
-  const meeting = restoreMeeting({ ...base, status: 'critique', agents: [], materials: [] });
-  expect(meeting).toMatchObject({ status: 'error', failedPhase: 'critique' });
+test('토론 방식 이전에 멈춘 회의는 다시 시도할 수 없게 닫는다', () => {
+  for (const status of ['pick', 'summarize', 'error']) {
+    const old = { ...base, status, agents: [], materials: [], failedPhase: 'critique' };
+    const meeting = restoreMeeting(old);
+    expect(meeting.status).toBe('error');
+    expect(meeting.failedPhase).toBeUndefined();
+  }
 });
-test('사용자 차례로 멈춘 회의는 그대로 둔다', () => {
-  const meeting = restoreMeeting({ ...base, status: 'pick', agents: [], materials: [] });
-  expect(meeting.status).toBe('pick');
+test('토론하던 회의는 멈춘 단계에서 다시 시작할 수 있게 한다', () => {
+  const meeting = restoreMeeting({ ...current, status: 'closing', speaking: ['a1'] });
+  expect(meeting).toMatchObject({ status: 'error', failedPhase: 'closing', speaking: [] });
+});
+test('사용자가 멈춘 회의는 그대로 둔다', () => {
+  expect(restoreMeeting({ ...current, status: 'paused' }).status).toBe('paused');
 });

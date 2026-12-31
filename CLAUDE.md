@@ -24,7 +24,7 @@ src/
     _common/components    도메인을 모르는 UI
     agent/                참가자 설정
     material/             회의 자료
-    meeting/              주제 입력 · 진행 · 고르기 · 기획안
+    meeting/              주제 입력 · 토론 대화 · 기획안
       {components,hooks,utils,consts}
   store/          브라우저에만 있는 값 (zustand). create는 여기서만 부른다
   api/            schema.ts(zod, 유일한 타입 출처) · route-client.ts · query-keys.ts

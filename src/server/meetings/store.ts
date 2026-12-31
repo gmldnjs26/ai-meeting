@@ -14,6 +14,8 @@ interface Listener {
 interface State {
   meetings: Map<string, Meeting>;
   listeners: Map<string, Set<Listener>>;
+  /** 엔진이 돌고 있는 회의. 같은 회의를 두 번 돌리지 않는다 */
+  running: Set<string>;
 }
 
 /**
@@ -24,7 +26,7 @@ const holder = globalThis as typeof globalThis & { __aiMeeting?: State };
 const state = () => (holder.__aiMeeting ??= createState());
 
 function createState(): State {
-  const created: State = { meetings: readMeetings(), listeners: new Map() };
+  const created: State = { meetings: readMeetings(), listeners: new Map(), running: new Set() };
   // Next는 열린 연결이 모두 끝나야 꺼진다. SSE를 닫지 않으면 회의 화면이 열려 있는 동안 Ctrl+C가 듣지 않는다
   const endAll = () => {
     for (const group of created.listeners.values()) for (const { end } of [...group]) end();
@@ -54,6 +56,8 @@ export const viewOf = (meeting: Meeting): MeetingView => ({
   ...meeting,
   materials: meeting.materials.map(({ name, text }) => ({ name, length: text.length })),
 });
+
+export const runningMeetings = () => state().running;
 
 export const findMeeting = (id: string) => state().meetings.get(id);
 

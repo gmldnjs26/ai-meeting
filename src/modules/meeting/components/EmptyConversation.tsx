@@ -4,7 +4,7 @@ export function EmptyConversation() {
   return (
     <Notice
       title="회의를 시작하면 대화가 여기에 나타나요."
-      detail="발상 → 비판 → 내가 선택 → 발전 → 기획안"
+      detail="토론 → 마지막 입장 → 기획안까지 알아서 진행해요"
     />
   );
 }

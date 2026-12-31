@@ -1,10 +1,16 @@
-import type { MeetingView, Message } from '@/api/schema';
+import type { LegacyMessage, MeetingView } from '@/api/schema';
 
 import { IdeaQuote } from './IdeaQuote';
 import { Labeled } from './Labeled';
 
 /** 말풍선 안의 내용. 한 발언에 아이디어 · 비판 · 발전안이 여러 개 들어 있다 */
-export function MessageContent({ view, message }: { view: MeetingView; message: Message }) {
+export function LegacyMessageContent({
+  view,
+  message,
+}: {
+  view: MeetingView;
+  message: LegacyMessage;
+}) {
   return (
     <div className="divide-y divide-separator rounded-xl rounded-tl-sm border border-separator bg-well px-4">
       {itemsOf(view, message).map((item, index) => (
@@ -16,7 +22,7 @@ export function MessageContent({ view, message }: { view: MeetingView; message: 
   );
 }
 
-function itemsOf(view: MeetingView, message: Message): React.ReactNode[] {
+function itemsOf(view: MeetingView, message: LegacyMessage): React.ReactNode[] {
   switch (message.phase) {
     case 'ideate':
       return message.content.ideas.map((idea) => (

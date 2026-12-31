@@ -7,6 +7,11 @@ export function toMarkdown(meeting: Meeting, plan: Plan): string {
   const { agents, materials, pick } = meeting;
   const picked = meeting.ideas.filter((idea) => pick?.ideaIds.includes(idea.id));
   const nameOf = (id: string) => agents.find((a) => a.id === id)?.name ?? id;
+  // 첫 방식의 회의에만 있다
+  const pickedSection =
+    picked.length === 0
+      ? ''
+      : `## 고른 아이디어\n\n${bullets(picked.map((i) => `**${i.title}** (${nameOf(i.author)}): ${i.description}`))}\n\n`;
   const disagreements = plan.disagreements
     .map((d) => `### ${d.issue}\n\n${bullets(d.positions)}`)
     .join('\n\n');
@@ -21,11 +26,7 @@ export function toMarkdown(meeting: Meeting, plan: Plan): string {
 
 ${plan.summary}
 
-## 고른 아이디어
-
-${bullets(picked.map((i) => `**${i.title}** (${nameOf(i.author)}): ${i.description}`))}
-
-## 선정 이유
+${pickedSection}## 선정 이유
 
 ${bullets(plan.reasons)}
 

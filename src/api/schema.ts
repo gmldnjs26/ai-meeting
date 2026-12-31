@@ -11,10 +11,9 @@ export const LIMITS = {
   name: 30,
   prompt: 4000,
   topic: 4000,
-  note: 2000,
+  say: 2000,
   /** 자료 전체를 합친 글자 수. 단계마다 모든 참가자에게 다시 보낸다 */
   materials: 100_000,
-  picks: 3,
 } as const;
 
 export const providerIdSchema = z.enum(['claude', 'gemini', 'muse']);
@@ -53,26 +52,8 @@ export type Member = z.infer<typeof memberSchema>;
 export const materialSchema = z.object({ name: z.string(), text: z.string() });
 export type Material = z.infer<typeof materialSchema>;
 
-// ---------- 단계별 답변 ----------
+// ---------- 기획안 ----------
 
-export const ideaContentSchema = z.object({
-  ideas: z.array(z.object({ title: z.string(), description: z.string() })),
-});
-export const critiqueContentSchema = z.object({
-  critiques: z.array(
-    z.object({ ideaId: z.string(), weakness: z.string(), improvement: z.string() }),
-  ),
-});
-export const proposalContentSchema = z.object({
-  proposals: z.array(
-    z.object({
-      ideaId: z.string(),
-      proposal: z.string(),
-      changed: z.string(),
-      remainingConcern: z.string(),
-    }),
-  ),
-});
 export const planSchema = z.object({
   title: z.string(),
   summary: z.string(),
@@ -84,31 +65,104 @@ export const planSchema = z.object({
 });
 export type Plan = z.infer<typeof planSchema>;
 
-/** 모델이 답하는 단계. `pick`은 사용자 차례라 여기 없다 */
-export const phaseSchema = z.enum(['ideate', 'critique', 'refine', 'summarize']);
+// ---------- 토론 ----------
+
+export const HOST_ID = 'host';
+export const USER_ID = 'user';
+export const SUMMARIZER_ID = 'summarizer';
+
+/**
+ * 발언 하나. 채팅의 말풍선 하나다.
+ * `host`는 쟁점을 여닫는 사회자, `closing`은 토론이 끝난 뒤 참가자의 마지막 입장이다.
+ */
+export const turnSchema = z.object({
+  id: z.string(),
+  kind: z.enum(['host', 'say', 'user', 'closing']),
+  author: z.string(),
+  at: z.string(),
+  text: z.string(),
+  /** 어느 발언에 답하는가 */
+  replyTo: z.string().nullable(),
+  /** 다음에 말할 사람으로 지목한 참가자의 id */
+  askTo: z.string().nullable(),
+  /** 사회자가 새로 연 쟁점 */
+  issue: z.string().nullable(),
+  /** 사회자가 직전 쟁점에 내린 결론 */
+  settled: z.string().nullable(),
+  /** 이 발언을 쓸 때 읽은 발언 수. 그 뒤에 온 사용자의 말은 아직 아무도 못 읽었다 */
+  seen: z.number(),
+});
+export type Turn = z.infer<typeof turnSchema>;
+
+/** AI가 스스로 진행하는 단계 */
+export const phaseSchema = z.enum(['debate', 'closing', 'summarize']);
 export type Phase = z.infer<typeof phaseSchema>;
 
-const messageBase = { author: z.string(), at: z.string() };
-export const messageSchema = z.discriminatedUnion('phase', [
-  z.object({ ...messageBase, phase: z.literal('ideate'), content: ideaContentSchema }),
-  z.object({ ...messageBase, phase: z.literal('critique'), content: critiqueContentSchema }),
-  z.object({ ...messageBase, phase: z.literal('refine'), content: proposalContentSchema }),
-  z.object({ ...messageBase, phase: z.literal('summarize'), content: planSchema }),
+// ---------- 첫 방식의 회의 (읽기 전용) ----------
+
+/** 토론 방식 이전의 기록. 새로 만들지 않고 지난 회의를 보여 줄 때만 쓴다 */
+const legacyBase = { author: z.string(), at: z.string() };
+export const legacyMessageSchema = z.discriminatedUnion('phase', [
+  z.object({
+    ...legacyBase,
+    phase: z.literal('ideate'),
+    content: z.object({
+      ideas: z.array(z.object({ title: z.string(), description: z.string() })),
+    }),
+  }),
+  z.object({
+    ...legacyBase,
+    phase: z.literal('critique'),
+    content: z.object({
+      critiques: z.array(
+        z.object({ ideaId: z.string(), weakness: z.string(), improvement: z.string() }),
+      ),
+    }),
+  }),
+  z.object({
+    ...legacyBase,
+    phase: z.literal('refine'),
+    content: z.object({
+      proposals: z.array(
+        z.object({
+          ideaId: z.string(),
+          proposal: z.string(),
+          changed: z.string(),
+          remainingConcern: z.string(),
+        }),
+      ),
+    }),
+  }),
+  z.object({ ...legacyBase, phase: z.literal('summarize'), content: planSchema }),
 ]);
-export type Message = z.infer<typeof messageSchema>;
+export type LegacyMessage = z.infer<typeof legacyMessageSchema>;
 
-// ---------- 회의 ----------
-
-export const statusSchema = z.enum([...phaseSchema.options, 'pick', 'done', 'error']);
-export type Status = z.infer<typeof statusSchema>;
-
-export const ideaSchema = z.object({
+export const legacyIdeaSchema = z.object({
   id: z.string(),
   title: z.string(),
   description: z.string(),
   author: z.string(),
 });
-export type Idea = z.infer<typeof ideaSchema>;
+
+// ---------- 비용 ----------
+
+/** 모델을 한 번 부를 때 쓴 양 */
+export const usageSchema = z.object({
+  /** 참가자의 id, `host` 또는 `summarizer` */
+  author: z.string(),
+  provider: providerIdSchema,
+  model: z.string(),
+  inputTokens: z.number(),
+  outputTokens: z.number(),
+  /** 공개 API 단가로 계산한 달러. 단가를 모르면 null */
+  costUsd: z.number().nullable(),
+});
+export type Usage = z.infer<typeof usageSchema>;
+
+// ---------- 회의 ----------
+
+export const statusSchema = z.enum([...phaseSchema.options, 'paused', 'done', 'error']);
+export type Status = z.infer<typeof statusSchema>;
 
 /** 디스크에 저장하는 전체. 자료 원문이 들어 있어 브라우저로 보내지 않는다 */
 export const meetingSchema = z.object({
@@ -118,8 +172,15 @@ export const meetingSchema = z.object({
   status: statusSchema,
   agents: z.array(memberSchema),
   materials: z.array(materialSchema),
-  messages: z.array(messageSchema),
-  ideas: z.array(ideaSchema),
+  turns: z.array(turnSchema).default([]),
+  /** 비용을 기록하기 전의 회의는 비어 있다 */
+  usage: z.array(usageSchema).default([]),
+  /** 지금 답을 쓰고 있는 사람의 id */
+  speaking: z.array(z.string()).default([]),
+  /** 사용자가 토론을 끝내고 정리하라고 했다 */
+  finishRequested: z.boolean().default(false),
+  messages: z.array(legacyMessageSchema).default([]),
+  ideas: z.array(legacyIdeaSchema).default([]),
   pick: z.object({ ideaIds: z.array(z.string()), note: z.string() }).optional(),
   result: planSchema.optional(),
   errors: z.array(z.string()),
@@ -163,13 +224,15 @@ export const createMeetingSchema = z.object({
 });
 export type CreateMeeting = z.infer<typeof createMeetingSchema>;
 
-export const pickSchema = z.object({
-  ideaIds: z
-    .array(z.string())
-    .min(1, `아이디어를 1~${LIMITS.picks}개 고르세요.`)
-    .max(LIMITS.picks, `아이디어를 1~${LIMITS.picks}개 고르세요.`),
-  note: z.string().trim().max(LIMITS.note, `방향은 ${LIMITS.note}자까지예요.`),
+export const saySchema = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(1, '할 말을 입력하세요.')
+    .max(LIMITS.say, `한 번에 ${LIMITS.say}자까지 보낼 수 있어요.`),
 });
-export type PickInput = z.infer<typeof pickSchema>;
+
+export const controlSchema = z.object({ action: z.enum(['pause', 'resume', 'finish']) });
+export type ControlAction = z.infer<typeof controlSchema>['action'];
 
 export const errorSchema = z.object({ error: z.string() });

@@ -1,3 +1,5 @@
+import type { Usage } from '@/api/schema';
+
 export interface ModelRequest {
   model: string;
   system: string;
@@ -6,5 +8,10 @@ export interface ModelRequest {
   schema: object;
 }
 
-/** 답변은 `unknown`이다. 부르는 쪽이 zod로 파싱한다 */
-export type CallModel = (request: ModelRequest) => Promise<unknown>;
+export interface ModelReply {
+  /** 부르는 쪽이 zod로 파싱한다 */
+  answer: unknown;
+  usage: Pick<Usage, 'inputTokens' | 'outputTokens' | 'costUsd'>;
+}
+
+export type CallModel = (request: ModelRequest) => Promise<ModelReply>;

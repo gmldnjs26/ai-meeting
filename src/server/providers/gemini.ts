@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { config } from '../config';
+import { apiCost } from './pricing';
 import { runCli } from './run-cli';
 import type { CallModel } from './types';
 
@@ -9,6 +10,14 @@ const outputSchema = z.object({
   error: z.unknown().optional(),
   response: z.unknown().optional(),
   structured_output: z.unknown().optional(),
+  usage: z
+    .object({
+      total_tokens: z.number(),
+      cache_read_tokens: z.number().default(0),
+      /** 사고 토큰을 포함한다 */
+      output_tokens: z.number(),
+    })
+    .optional(),
 });
 
 /** 로그인된 `agy`(Antigravity) CLI. 시스템 프롬프트 옵션이 없어 본문 앞에 붙인다 */
@@ -23,5 +32,16 @@ export const callGemini: CallModel = async ({ model, system, prompt, schema }) =
     const detail = String(output.error ?? output.response ?? output.status);
     throw new Error(`Gemini 오류: ${detail.slice(0, 300)}`);
   }
-  return output.structured_output;
+  const { usage } = output;
+  const outputTokens = usage?.output_tokens ?? 0;
+  const inputTokens = (usage?.total_tokens ?? 0) - outputTokens;
+  const tokens = {
+    input: inputTokens,
+    cached: usage?.cache_read_tokens ?? 0,
+    output: outputTokens,
+  };
+  return {
+    answer: output.structured_output,
+    usage: { inputTokens, outputTokens, costUsd: usage ? apiCost(model, tokens) : null },
+  };
 };
