@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 회의실</title>
+<style>
+:root { color-scheme: dark; --ink: #f1eef8; --muted: #b5aec6; --line: rgb(255 255 255 / .14); --panel: rgb(44 38 62 / .72); --field: rgb(18 14 32 / .5); --accent: #c9a6ff; --good: #86dba9; --bad: #ff9c9c;
+  --c0: #ffb38a; --c1: #93bdff; --c2: #e3a0f2; --c3: #8fe0c0; --c4: #f3d47c; }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); color: var(--ink); font: 15px/1.65 -apple-system, "Apple SD Gothic Neo", sans-serif; word-break: keep-all; overflow-wrap: anywhere;
+  background: radial-gradient(60% 80% at 58% 35%, #59305f 0, transparent 70%), radial-gradient(50% 70% at 30% 90%, #38296e 0, transparent 70%), #141125; }
+header { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+header h1 { font-size: 20px; line-height: 1.4; margin: 0 auto 0 0; }
+#app { display: grid; grid-template-columns: minmax(340px, 5fr) minmax(0, 7fr); gap: 16px; padding: 16px; min-height: 0; }
+#left { overflow: auto; display: grid; gap: 16px; align-content: start; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+#right { overflow: auto; }
+h2 { font-size: 16px; line-height: 1.5; margin: 0 0 12px; } h3 { font-size: 15px; margin: 0 0 4px; } p { margin: 0 0 8px; white-space: pre-wrap; } p:last-child, li:last-child { margin-bottom: 0 !important; }
+.title { font-size: 22px; line-height: 1.4; margin: 0 0 16px; } .result h2:not(.title) { font-size: 18px; margin: 32px 0 12px; } .result .title { margin-bottom: 8px; } .result .primary { margin-top: 8px; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button, .button { cursor: pointer; border: 1px solid var(--line); background: rgb(255 255 255 / .07); border-radius: 8px; min-height: 40px; padding: 0 14px; text-decoration: none; color: inherit; display: inline-flex; align-items: center; justify-content: center; }
+button:hover:not(:disabled), .button:hover { background: rgb(255 255 255 / .14); }
+.primary { background: var(--accent); color: #21123c; border-color: transparent; font-weight: 700; padding: 0 20px; } .primary:hover:not(:disabled) { background: #dcc4ff; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type=text], textarea, select { width: 100%; background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+input[type=text], select { height: 40px; padding-block: 0; }
+select { appearance: none; padding-right: 34px; cursor: pointer; text-overflow: ellipsis; background: linear-gradient(45deg, transparent 50%, var(--muted) 50%) right 18px center / 5px 5px no-repeat, linear-gradient(135deg, var(--muted) 50%, transparent 50%) right 13px center / 5px 5px no-repeat, var(--field); }
+select option { background: #241d38; } textarea { display: block; min-height: 68px; resize: vertical; } ::placeholder { color: #958da8; }
+label.field { display: block; margin-top: 16px; } h2 + label.field { margin-top: 0; } label.field > span { display: block; color: var(--muted); font-size: 13px; line-height: 1.5; margin-bottom: 6px; } .hint { margin-top: 8px; }
+.muted { color: var(--muted); font-size: 13px; } .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .tools { margin-top: 12px; } .end { justify-content: flex-end; margin-top: 16px; } .end .muted { margin-right: auto; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .two > * { min-width: 0; }
+.avatar { --c: var(--c0); width: 36px; height: 36px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 700; color: var(--c); background: color-mix(in srgb, var(--c) 18%, #1a1530); border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); }
+.tab { display: flex; align-items: center; gap: 8px; border-radius: 999px; padding: 0 14px 0 5px; max-width: 100%; } .tab .avatar { width: 28px; height: 28px; font-size: 13px; }
+.tab[aria-pressed=true] { border-color: var(--accent); background: rgb(201 166 255 / .18); }
+.file { display: flex; gap: 8px; align-items: center; padding: 4px 4px 4px 12px; border: 1px solid var(--line); border-radius: 8px; margin-top: 8px; } .file button { min-height: 32px; padding: 0 10px; border-radius: 5px; font-size: 14px; } .file span:first-child { margin-right: auto; }
+.drop { outline: 2px dashed var(--accent); outline-offset: 4px; }
+.steps { list-style: none; margin: 0; padding: 0; } .steps { display: grid; gap: 8px; margin-top: 16px; } .steps li { display: flex; gap: 10px; margin: 0; color: var(--muted); } .steps li::before { content: "○"; flex: none; width: 16px; text-align: center; } .steps .past::before { content: "✓"; color: var(--good); } .steps .now { color: var(--ink); font-weight: 700; } .steps .now::before { content: "●"; color: var(--accent); }
+.member { display: flex; gap: 12px; } .member + .member { margin-top: 16px; } .member .name { line-height: 1.4; } .member p { margin-top: 2px; } .member > div:last-child { min-width: 0; } .clip { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.divider { text-align: center; color: var(--muted); font-size: 13px; margin: 28px 0 16px !important; } .divider:first-child { margin-top: 0 !important; }
+.msg { display: flex; gap: 12px; margin-bottom: 20px; } .msg:last-child { margin-bottom: 0; } .msg .name { line-height: 1.4; margin-bottom: 6px; } .bubble { min-width: 0; flex: 1; background: rgb(18 14 32 / .42); border: 1px solid var(--line); border-radius: 4px 12px 12px; padding: 16px; }
+.name { font-weight: 700; } .bubble > div + div { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; }
+.quote { border-left: 3px solid var(--c); padding-left: 10px; font-size: 14px; margin-bottom: 8px; } .weak { color: var(--bad); font-weight: 600; } .fix { color: var(--good); font-weight: 600; }
+.idea { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 12px; cursor: pointer; background: rgb(18 14 32 / .42); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 12px; } .idea:has(:checked) { border-color: var(--accent); background: rgb(201 166 255 / .12); } .idea input { width: 18px; height: 18px; margin: 3px 0; accent-color: var(--accent); }
+.empty { height: 100%; display: grid; place-content: center; text-align: center; color: var(--muted); }
+.error { color: var(--bad); } .error:empty { display: none; } .waiting { animation: pulse 1.6s ease-in-out infinite; } @keyframes pulse { 50% { opacity: .45; } } @media (prefers-reduced-motion: reduce) { .waiting { animation: none; } }
+ul, ol { margin: 0; padding-left: 22px; } li { margin-bottom: 6px; } .box { background: rgb(18 14 32 / .42); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 12px; } .box:last-child { margin-bottom: 0; } .failed .primary { margin-top: 8px; } details { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 16px; } summary { cursor: pointer; padding: 4px 0; } details[open] summary { margin-bottom: 16px; }
+#history { color: inherit; background: #241d38; border: 1px solid var(--line); border-radius: 12px; padding: 8px; width: min(420px, calc(100vw - 32px)); max-height: 70vh; overflow: auto; inset: 72px 16px auto auto; margin: 0; box-shadow: 0 12px 32px rgb(0 0 0 / .45); } #history button { display: block; width: 100%; text-align: left; padding: 10px 12px; border-color: transparent; background: none; } #history button:hover { background: rgb(255 255 255 / .1); } #history b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 820px) { body { height: auto; min-height: 100dvh; } #app { grid-template-columns: minmax(0, 1fr); align-content: start; } .panel { padding: 16px; } #left, #right { overflow: visible; } #right { min-height: 200px; } }
+</style>
+</head>
+<body>
+<header><h1>AI 회의실</h1><button id="past" popovertarget="history">지난 회의</button><button id="new">새 회의</button></header>
+<div id="history" popover></div>
+<div id="app"><div id="left"></div><main id="right" class="panel"></main></div>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+// 모델이 쓴 글은 HTML로 해석하지 않고 항상 텍스트 노드로 넣는다.
+function h(tag, props = {}, ...kids) {
+  const el = Object.assign(document.createElement(tag), props);
+  el.append(...kids.flat(9).filter((k) => k != null && k !== false));
+  return el;
+}
+const STATUS = { ideate: '아이디어를 내는 중', critique: '서로 비판하는 중', pick: '아이디어를 고를 차례', refine: '발전시키는 중', summarize: '기획안 정리 중', done: '완료', error: '중단됨' };
+const STEPS = { ideate: '각자 발상', critique: '상호 비판', pick: '아이디어 선택', refine: '발전', summarize: '기획안 정리' };
+const PRESETS = [
+  ['기획자', '사용자 경험을 가장 중요하게 보는 서비스 기획자다. 누가 언제 왜 쓰는지부터 따진다. 사용자가 귀찮아할 만한 단계를 찾아내 없앤다.'],
+  ['전략가', '사업성과 시장을 따지는 전략가다. 누가 돈을 내는지, 비용은 얼마나 드는지, 경쟁자가 따라 하면 어떻게 되는지를 묻는다.'],
+  ['엔지니어', '실현 가능성을 따지는 엔지니어다. 가장 작게 만들어 볼 방법을 찾고, 운영하면서 터질 문제를 먼저 짚는다.'],
+  ['반대론자', '모든 제안의 숨은 전제를 의심하는 반대론자다. 다수가 동의할수록 틀렸을 가능성을 찾는다. 반대할 때는 반드시 근거를 댄다.'],
+  ['몽상가', '제약을 잠시 잊고 전혀 다른 분야의 방식을 끌어오는 발상가다. 안전한 개선안보다 놀라운 접근을 좋아한다.'],
+];
+const MAX_AGENTS = 5, MAX_CHARS = 100000;
+let models = [], source = null, currentId = null, selected = 0, saveTimer;
+let agents = [];
+const draft = { topic: '', note: '', files: [] };
+
+async function send(path, options) {
+  const res = await fetch(`/api/${path}`, options);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+const post = (path, body) => send(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const provider = (id) => models.find((m) => m.id === id);
+const avatar = (agent, i) => {
+  const el = h('span', { className: 'avatar', ariaHidden: 'true' }, [...(agent.name || '?')][0]);
+  el.style.setProperty('--c', `var(--c${i % 5})`);
+  return el;
+};
+const errorLine = () => { const p = h('p', { className: 'error' }); p.setAttribute('role', 'alert'); return p; };
+const field = (label, input) => h('label', { className: 'field' }, h('span', {}, label), input);
+function submitter(button, box, action) {
+  return async (e) => {
+    e?.preventDefault();
+    button.disabled = true;
+    box.textContent = '';
+    try { await action(); } catch (err) { box.textContent = err.message; button.disabled = false; }
+  };
+}
+
+async function loadHistory() {
+  const items = await send('meetings');
+  $('history').replaceChildren(...(items.length ? items.map((m) => h('button', { onclick: () => { $('history').hidePopover(); location.hash = m.id; } }, h('b', {}, m.topic), h('span', { className: 'muted' }, `${new Date(m.createdAt).toLocaleDateString('ko')} · ${STATUS[m.status]}`))) : [h('p', { className: 'muted' }, '아직 회의가 없어요.')]));
+}
+
+// ---------- 준비 화면 ----------
+function saveAgents() {
+  $('saved').textContent = '저장 중…';
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    let result = '자동으로 저장했어요';
+    try { await post('agents', agents); } catch (e) { result = `저장하지 못했어요: ${e.message}`; }
+    if ($('saved')) $('saved').textContent = result;
+  }, 400);
+}
+
+function agentPanel() {
+  const panel = h('section', { className: 'panel' });
+  const saved = h('span', { id: 'saved', className: 'muted' });
+  const draw = () => {
+    selected = Math.min(selected, agents.length - 1);
+    const a = agents[selected];
+    const tabs = h('div', { className: 'row' }, agents.map((x, i) => {
+      const b = h('button', { className: 'tab', onclick: () => { selected = i; draw(); } }, avatar(x, i), h('span', {}, x.name || '이름 없음'));
+      b.setAttribute('aria-pressed', i === selected);
+      return b;
+    }), h('button', { disabled: agents.length >= MAX_AGENTS, onclick: () => {
+      const [name, prompt] = PRESETS.find(([n]) => !agents.some((x) => x.name === n)) ?? ['', ''];
+      agents.push({ name, prompt, provider: 'claude', model: provider('claude').models[0] });
+      selected = agents.length - 1; draw(); saveAgents();
+    } }, '+ 참가자 추가'));
+    const name = h('input', { type: 'text', value: a.name, maxLength: 30, placeholder: '예: 깐깐한 기획자', oninput: () => {
+      a.name = name.value;
+      const tab = tabs.children[selected];
+      tab.replaceChildren(avatar(a, selected), h('span', {}, a.name || '이름 없음'));
+      saveAgents();
+    } });
+    const model = h('select', { onchange: () => { [a.provider, a.model] = JSON.parse(model.value); saveAgents(); } }, models.map((p) => h('optgroup', { label: p.available ? p.name : `${p.name} (OPENROUTER_API_KEY 필요)`, disabled: !p.available }, p.models.map((x) => h('option', { value: JSON.stringify([p.id, x]), selected: a.provider === p.id && a.model === x }, `${p.name} · ${x.replace('meta/', '')}`)))));
+    const prompt = h('textarea', { value: a.prompt, maxLength: 4000, rows: 4, placeholder: '예: 10년 차 서비스 기획자다. 숫자로 근거를 대고, 근거가 약하면 바로 지적한다.', oninput: () => { a.prompt = prompt.value; saveAgents(); } });
+    const preset = h('select', { ariaLabel: '예시 프롬프트 넣기', onchange: () => {
+      const [n, text] = PRESETS[preset.value];
+      if (a.prompt.trim() && !PRESETS.some(([, t]) => t === a.prompt)) { prompt.setRangeText(`\n\n${text}`, prompt.value.length, prompt.value.length); a.prompt = prompt.value; } else a.prompt = text;
+      if (!a.name.trim()) a.name = n;
+      draw(); saveAgents();
+    } }, h('option', { value: '' }, '예시 넣기'), PRESETS.map(([n], i) => h('option', { value: i }, n)));
+    preset.style.width = 'auto';
+    panel.replaceChildren(h('h2', {}, `참가자 ${agents.length}명`), tabs, h('div', { className: 'two' }, field('이름', name), field('모델', model)), field('시스템 프롬프트', prompt),
+      h('p', { className: 'muted hint' }, '회의 규칙과 답변 형식은 자동으로 덧붙여요.'),
+      h('div', { className: 'row end' }, saved, preset, h('button', { disabled: agents.length <= 2, onclick: () => { agents.splice(selected, 1); draw(); saveAgents(); } }, '이 참가자 빼기')));
+  };
+  draw();
+  return panel;
+}
+
+function topicPanel() {
+  const err = errorLine();
+  const topic = h('textarea', { value: draft.topic, maxLength: 4000, required: true, placeholder: '예: 혼자 사는 직장인이 냉장고 재료를 버리지 않게 돕는 서비스', oninput: () => { draft.topic = topic.value; } });
+  const note = h('textarea', { value: draft.note, placeholder: '회의에 참고할 글을 붙여 넣으세요 (선택)', oninput: () => { draft.note = note.value; count(); } });
+  const list = h('div'), total = h('span', { className: 'muted' });
+  const picker = h('input', { type: 'file', multiple: true, hidden: true, accept: '.pdf,.docx,.doc,.rtf,.odt,.html,.htm,.txt,.md,.markdown,.csv,.tsv,.json,.yaml,.yml,.log,.xml', onchange: () => { add([...picker.files]); picker.value = ''; } });
+  const button = h('button', { className: 'primary' }, '회의 시작');
+  const count = () => {
+    const n = draft.note.trim().length + draft.files.reduce((s, f) => s + f.text.length, 0);
+    total.textContent = `자료 ${n.toLocaleString()} / ${MAX_CHARS.toLocaleString()}자`;
+    total.className = n > MAX_CHARS ? 'error' : 'muted';
+  };
+  const drawFiles = () => {
+    list.replaceChildren(...draft.files.map((f) => h('div', { className: 'file' }, h('span', {}, f.name), h('span', { className: 'muted' }, `${f.text.length.toLocaleString()}자`), h('button', { type: 'button', ariaLabel: `${f.name} 빼기`, onclick: () => { draft.files.splice(draft.files.indexOf(f), 1); drawFiles(); } }, '빼기'))));
+    count();
+  };
+  async function add(files) {
+    err.textContent = '';
+    button.disabled = true;
+    const failed = [];
+    for (const f of files) {
+      total.textContent = `${f.name} 읽는 중…`;
+      try { draft.files.push(await send(`extract?name=${encodeURIComponent(f.name)}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f })); } catch (e) { failed.push(e.message); }
+    }
+    err.textContent = failed.join('\n');
+    button.disabled = false;
+    drawFiles();
+  }
+  const form = h('form', { className: 'panel' }, h('h2', {}, '공통 주제와 자료'), field('주제', topic), field('자료', note), list, picker,
+    h('div', { className: 'row tools' }, h('button', { type: 'button', onclick: () => picker.click() }, '파일 추가'), total),
+    h('p', { className: 'muted hint' }, 'PDF, Word, 텍스트, CSV를 끌어다 놓아도 돼요. 자료는 모든 참가자의 AI 회사로 전송돼요.'), err, h('div', { className: 'row end' }, button));
+  form.ondragover = (e) => { e.preventDefault(); form.classList.add('drop'); };
+  form.ondragleave = (e) => { if (!form.contains(e.relatedTarget)) form.classList.remove('drop'); };
+  form.ondrop = (e) => { e.preventDefault(); form.classList.remove('drop'); add([...e.dataTransfer.files]); };
+  form.onsubmit = submitter(button, err, async () => {
+    const materials = [...(draft.note.trim() ? [{ name: '붙여 넣은 자료', text: draft.note }] : []), ...draft.files];
+    const m = await post('meetings', { topic: draft.topic, agents, materials });
+    Object.assign(draft, { topic: '', note: '', files: [] });
+    location.hash = m.id;
+  });
+  drawFiles();
+  return form;
+}
+
+function showSetup() {
+  $('left').replaceChildren(agentPanel(), topicPanel());
+  $('right').replaceChildren(h('div', { className: 'empty' }, h('p', {}, '회의를 시작하면 대화가 여기에 나타나요.'), h('p', { className: 'muted' }, '발상 → 비판 → 내가 선택 → 발전 → 기획안')));
+}
+
+// ---------- 회의 화면 ----------
+const indexOf = (m, id) => m.agents.findIndex((a) => a.id === id);
+const nameOf = (m, id) => m.agents[indexOf(m, id)]?.name ?? id;
+const labeled = (cls, label, text) => h('p', {}, h('span', { className: cls }, `${label} `), text);
+
+function showSide(m) {
+  const order = Object.keys(STEPS), now = m.status === 'done' ? order.length : order.indexOf(m.status === 'error' ? m.failedPhase : m.status);
+  $('left').replaceChildren(
+    h('section', { className: 'panel' }, h('h2', {}, m.topic), m.materials.length > 0 && h('p', { className: 'muted' }, `자료: ${m.materials.map((x) => `${x.name} (${x.length.toLocaleString()}자)`).join(', ')}`),
+      h('ol', { className: 'steps' }, order.map((s, i) => h('li', { className: i < now ? 'past' : i === now ? 'now' : '' }, STEPS[s])))),
+    h('section', { className: 'panel' }, h('h2', {}, '참가자'), m.agents.map((a, i) => h('div', { className: 'member' }, avatar(a, i), h('div', {}, h('div', {}, h('span', { className: 'name' }, a.name), ' ', h('span', { className: 'muted' }, a.model.replace('meta/', ''))), h('p', { className: 'muted clip', title: a.prompt }, a.prompt))))));
+}
+
+function quote(m, id) {
+  const idea = m.ideas.find((i) => i.id === id);
+  if (!idea) return h('p', { className: 'muted' }, id);
+  const el = h('p', { className: 'quote' }, `${nameOf(m, idea.author)}의 아이디어: `, h('b', {}, idea.title));
+  el.style.setProperty('--c', `var(--c${indexOf(m, idea.author) % 5})`);
+  return el;
+}
+
+function bubble(m, agentId, content) {
+  const i = indexOf(m, agentId), name = h('div', { className: 'name' }, nameOf(m, agentId));
+  name.style.color = `var(--c${i % 5})`;
+  return h('article', { className: 'msg' }, avatar(m.agents[i] ?? { name: '?' }, i), h('div', { style: 'flex:1;min-width:0' }, name, content));
+}
+
+function conversation(m) {
+  return ['ideate', 'critique', 'refine'].flatMap((phase) => {
+    const msgs = m.messages.filter((x) => x.phase === phase);
+    const waiting = m.status === phase ? m.agents.filter((a) => !msgs.some((x) => x.author === a.id)) : [];
+    if (!msgs.length && !waiting.length) return [];
+    return [h('p', { className: 'divider' }, STEPS[phase]), ...msgs.map((x) => bubble(m, x.author, h('div', { className: 'bubble' },
+      phase === 'ideate' ? x.content.ideas.map((i) => h('div', {}, h('h3', {}, i.title), h('p', {}, i.description)))
+        : phase === 'critique' ? x.content.critiques.map((c) => h('div', {}, quote(m, c.ideaId), labeled('weak', '약점', c.weakness), labeled('fix', '개선안', c.improvement)))
+        : x.content.proposals.map((c) => h('div', {}, quote(m, c.ideaId), h('p', {}, c.proposal), labeled('fix', '바꾼 점', c.changed), labeled('weak', '남은 우려', c.remainingConcern)))))),
+      ...waiting.map((a) => bubble(m, a.id, h('p', { className: 'waiting muted' }, '생각하고 있어요…')))];
+  });
+}
+const transcript = (m) => h('details', {}, h('summary', {}, '전체 대화 보기'), conversation(m));
+
+function pickForm(m) {
+  const boxes = m.ideas.map((i) => {
+    const box = h('input', { type: 'checkbox', value: i.id });
+    const critiques = m.messages.filter((x) => x.phase === 'critique').flatMap((x) => x.content.critiques.filter((c) => c.ideaId === i.id).map((c) => labeled('weak', `${nameOf(m, x.author)}의 지적`, c.weakness)));
+    return { box, el: h('label', { className: 'idea' }, box, h('div', {}, h('h3', {}, i.title), h('p', { className: 'muted' }, nameOf(m, i.author)), h('p', {}, i.description), critiques)) };
+  });
+  const note = h('textarea', { maxLength: 2000, placeholder: '예: 1인 개발로 한 달 안에 만들 수 있는 크기로 줄여 줘' });
+  const button = h('button', { className: 'primary' }, '이 아이디어로 계속'), err = errorLine();
+  const form = h('form', {}, h('h2', { className: 'title' }, '발전시킬 아이디어를 1~3개 고르세요'), boxes.map((b) => b.el), field('방향이나 조건 (선택)', note), err, h('div', { className: 'row end' }, button));
+  form.onsubmit = submitter(button, err, () => post(`meetings/${m.id}/pick`, { ideaIds: boxes.filter((b) => b.box.checked).map((b) => b.box.value), note: note.value }));
+  return form;
+}
+
+function resultView(m) {
+  const r = m.result, list = (items, tag = 'ul') => items.length ? h(tag, {}, items.map((x) => h('li', {}, x))) : h('p', { className: 'muted' }, '없음');
+  return h('section', { className: 'result' }, h('h2', { className: 'title' }, r.title), h('p', {}, r.summary), h('a', { className: 'button primary', href: `/api/meetings/${m.id}/markdown` }, '.md로 저장'),
+    h('h2', {}, '갈린 의견'), r.disagreements.length ? r.disagreements.map((d) => h('div', { className: 'box' }, h('h3', {}, d.issue), list(d.positions))) : list([]),
+    h('h2', {}, '실행 계획'), list(r.plan, 'ol'), h('h2', {}, '선정 이유'), list(r.reasons), h('h2', {}, '위험 요소'), list(r.risks), h('h2', {}, '다음 할 일'), list(r.nextActions));
+}
+
+function showMeeting(m, first) {
+  const pane = $('right'), follow = first || pane.scrollHeight - pane.scrollTop - pane.clientHeight < 80;
+  showSide(m);
+  if (m.status === 'done' || m.status === 'pick') {
+    pane.replaceChildren(m.status === 'done' ? resultView(m) : pickForm(m), transcript(m));
+    pane.scrollTop = 0;
+    return;
+  }
+  const parts = conversation(m);
+  if (m.status === 'summarize') parts.push(h('p', { className: 'waiting divider' }, '서기가 기획안을 정리하고 있어요…'));
+  if (m.status === 'error') {
+    const err = errorLine(), button = h('button', { className: 'primary' }, '멈춘 곳부터 다시 시도');
+    button.onclick = submitter(button, err, () => post(`meetings/${m.id}/retry`, {}));
+    parts.push(h('div', { className: 'box failed' }, m.errors.map((e) => h('p', { className: 'error' }, e)), err, button));
+  }
+  const top = pane.scrollTop;
+  pane.replaceChildren(...parts);
+  pane.scrollTop = follow ? pane.scrollHeight : top;
+}
+
+function route() {
+  source?.close();
+  source = null;
+  currentId = location.hash.slice(1) || null;
+  if (!currentId) return showSetup();
+  $('left').replaceChildren();
+  $('right').replaceChildren();
+  let last = '';
+  source = new EventSource(`/api/meetings/${currentId}/events`);
+  source.onmessage = (e) => {
+    // 재연결 때 같은 상태가 다시 오면 그리지 않는다. 고르던 체크 표시가 지워지기 때문이다.
+    if (e.data === last) return;
+    const first = !last, m = JSON.parse(e.data);
+    last = e.data;
+    showMeeting(m, first);
+    if (m.status === 'done') source.close();
+  };
+  source.onerror = () => { if (!last) $('right').replaceChildren(h('p', { className: 'error' }, '회의를 불러오지 못했어요. 서버가 켜져 있는지 확인하세요.')); };
+}
+$('new').onclick = () => { if (location.hash) location.hash = ''; };
+$('history').addEventListener('beforetoggle', (e) => { if (e.newState === 'open') loadHistory(); });
+addEventListener('hashchange', route);
+models = await send('models');
+agents = await send('agents') ?? models.filter((m) => m.available).map((m, i) => ({ name: PRESETS[i][0], prompt: PRESETS[i][1], provider: m.id, model: m.models[0] }));
+route();
+</script>
+</body>
+</html>
