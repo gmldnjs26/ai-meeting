@@ -29,7 +29,7 @@ export function StanceNote({ view, turn }: { view: MeetingView; turn: Turn }) {
   }
   const target = view.turns.find((t) => t.id === turn.replyTo);
   // 사회자의 질문에 답하는 것은 반박이나 찬성이 아니다
-  if (target === undefined || target.kind === 'host') return null;
+  if (target === undefined || target.kind === 'host' || target.kind === 'check') return null;
   const stance = turn.stance === null || turn.stance === 'state' ? null : STANCES[turn.stance];
   return (
     <p className="text-[13px] text-label-secondary">

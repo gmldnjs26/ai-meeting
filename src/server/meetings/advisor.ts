@@ -5,8 +5,8 @@ import { z } from 'zod';
 import { ADVISOR_ID, type Meeting, saySchema, USER_ID } from '@/api/schema';
 
 import { InputError } from '../errors';
-import { ask } from './engine';
 import { ADVISOR_SYSTEM, advisorPrompt } from './prompts';
+import { ask } from './steps';
 import { saveMeeting } from './store';
 
 const ADVISOR = { id: ADVISOR_ID, name: 'Opus', provider: 'claude', model: 'opus' } as const;

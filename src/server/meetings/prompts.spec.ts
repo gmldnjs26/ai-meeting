@@ -1,6 +1,14 @@
 import { type Meeting, meetingSchema } from '@/api/schema';
 
-import { advisorPrompt, hostPrompt, sayPrompt, summaryPrompt, systemFor } from './prompts';
+import {
+  advisorPrompt,
+  checkPrompt,
+  hostPrompt,
+  sayPrompt,
+  scorePrompt,
+  summaryPrompt,
+  systemFor,
+} from './prompts';
 
 const turn = (patch: object) => ({
   at: '',
@@ -55,7 +63,12 @@ test('시스템 프롬프트가 비어도 이름과 토론 규칙은 들어간�
 
 test('상의하는 모델은 자료, 토론, 기획안, 앞선 상의를 모두 받는다', () => {
   const result = {
+    verdict: 'adopt',
     title: '냉장고 앱',
+    details: '',
+    confidence: null,
+    weakness: '',
+    candidates: [],
     summary: '',
     reasons: [],
     plan: [],
@@ -73,4 +86,22 @@ test('상의하는 모델은 자료, 토론, 기획안, 앞선 상의를 모두 
   expect(prompt).toContain('[t3] 전략가 → t2에 답함: 아니요');
   expect(prompt).toContain('냉장고 앱');
   expect(prompt).toContain('사용자: 왜 앱이야?\n\n너: 기획자가 밀었어요\n\n사용자: 웹은 어때?');
+});
+
+const scored = meetingSchema.parse({
+  ...meeting,
+  answers: [{ question: '무엇이 중요해요?', answer: '재미' }],
+  candidates: [{ id: 'c1', title: '재료 앱', description: '남은 재료를 알려 준다' }],
+  scores: [{ author: 'a1', candidateId: 'c1', score: 4, reason: '바로 쓴다' }],
+});
+test('채점할 때는 남의 점수를 보여 주지 않고 토론부터 보여 준다', () => {
+  expect(scorePrompt(scored, scored.agents[1])).not.toContain('바로 쓴다');
+  expect(sayPrompt(scored, scored.agents[1])).toContain('기획자 4점(바로 쓴다)');
+});
+test('시작 전에 답한 것은 모든 단계에 들어간다', () => {
+  expect(scorePrompt(scored, scored.agents[0])).toContain('답: 재미');
+  expect(summaryPrompt(scored)).toContain('답: 재미');
+});
+test('웹에서 확인하는 모델에는 주장만 준다', () => {
+  expect(checkPrompt('주장')).toBe('확인할 주장: 주장');
 });

@@ -22,6 +22,7 @@ const say = (id: string, author: string, askTo: string | null = null): Turn => (
   stance: null,
   changed: null,
   changedBy: null,
+  facts: [],
 });
 const turns = [say('t1', 'a1'), say('t2', 'a2'), say('t3', 'a3'), say('t4', 'a1', 'a3')];
 

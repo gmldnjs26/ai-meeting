@@ -8,3 +8,9 @@ export function plainText(text: string): string {
     return text;
   }
 }
+
+/** 화면이 마크다운을 그리지 않으므로 서기가 붙인 굵은 글씨 표시(`**`)를 값 안의 모든 글에서 뗀다 */
+export const withoutBold = (value: unknown): unknown =>
+  JSON.parse(JSON.stringify(value), (_, item: unknown) =>
+    typeof item === 'string' ? item.replace(/\*\*([^*]+)\*\*/g, '$1') : item,
+  );

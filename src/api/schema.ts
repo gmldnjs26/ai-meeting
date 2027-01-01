@@ -12,6 +12,12 @@ export const LIMITS = {
   prompt: 4000,
   topic: 4000,
   say: 2000,
+  /** 시작하기 전에 묻는 질문의 수 */
+  questions: 3,
+  /** 채점하는 후보의 수 */
+  candidates: 8,
+  /** 한 번에 웹에서 확인하는 주장의 수 */
+  claims: 5,
   /** 자료 전체를 합친 글자 수. 단계마다 모든 참가자에게 다시 보낸다 */
   materials: 100_000,
 } as const;
@@ -54,22 +60,91 @@ export type Material = z.infer<typeof materialSchema>;
 
 // ---------- 기획안 ----------
 
+/** 무엇을 믿고 하는 말인가. `confirmed`는 웹에서 확인했다는 뜻이고 출처가 있을 때만 남긴다 */
+export const basisSchema = z.enum(['confirmed', 'material', 'estimate', 'assumption', 'judgment']);
+export type Basis = z.infer<typeof basisSchema>;
+
+/** 근거를 밝힌 한 문장. 근거를 표시하기 전의 회의는 `basis`가 null이다 */
+export const groundedSchema = z.object({
+  text: z.string(),
+  basis: basisSchema.nullable(),
+  /** 웹에서 확인했으면 그 사실의 id, 아니면 빈 문자열 */
+  factId: z.string(),
+});
+export type Grounded = z.infer<typeof groundedSchema>;
+
+export const outcomeSchema = z.enum(['picked', 'runnerUp', 'dropped']);
+
 export const planSchema = z.object({
+  /** `none`이면 추천할 안이 없다는 결론이다 */
+  verdict: z.enum(['adopt', 'none']),
   title: z.string(),
   summary: z.string(),
-  reasons: z.array(z.string()),
+  /** 짧은 결론에 담지 못한 설명 */
+  details: z.string(),
+  /** 기록하기 전의 회의는 null */
+  confidence: z.enum(['high', 'medium', 'low']).nullable(),
+  /** 결론의 가장 큰 약점 */
+  weakness: z.string(),
+  candidates: z.array(z.object({ id: z.string(), outcome: outcomeSchema, reason: z.string() })),
+  reasons: z.array(groundedSchema),
   plan: z.array(z.string()),
   disagreements: z.array(z.object({ issue: z.string(), positions: z.array(z.string()) })),
-  risks: z.array(z.string()),
+  risks: z.array(groundedSchema),
   nextActions: z.array(z.string()),
 });
 export type Plan = z.infer<typeof planSchema>;
+
+// ---------- 시작하기 전의 질문 ----------
+
+export const questionSchema = z.object({ question: z.string(), options: z.array(z.string()) });
+export const questionListSchema = z.array(questionSchema);
+export type Question = z.infer<typeof questionSchema>;
+
+export const answerSchema = z.object({
+  question: z.string(),
+  answer: z.string().trim().max(LIMITS.say, `답은 ${LIMITS.say}자까지예요.`),
+});
+export type Answer = z.infer<typeof answerSchema>;
+
+// ---------- 후보와 채점 ----------
+
+const ideaSchema = z.object({ title: z.string(), description: z.string() });
+
+/** 참가자가 서로의 답을 보지 않고 낸 후보 */
+export const proposalSchema = z.object({ author: z.string(), ideas: z.array(ideaSchema) });
+
+export const candidateSchema = ideaSchema.extend({ id: z.string() });
+export type Candidate = z.infer<typeof candidateSchema>;
+
+/** 참가자 한 명이 후보 하나에 준 점수. 1~5점이다 */
+export const scoreSchema = z.object({
+  author: z.string(),
+  candidateId: z.string(),
+  score: z.number(),
+  reason: z.string(),
+});
+export type Score = z.infer<typeof scoreSchema>;
+
+// ---------- 사실 확인 ----------
+
+/** 토론에서 나온 주장을 웹에서 확인한 결과 */
+export const factSchema = z.object({
+  id: z.string(),
+  claim: z.string(),
+  verdict: z.enum(['confirmed', 'wrong', 'unknown']),
+  finding: z.string(),
+  sources: z.array(z.object({ title: z.string(), url: z.string() })),
+});
+export type Fact = z.infer<typeof factSchema>;
 
 // ---------- 토론 ----------
 
 export const HOST_ID = 'host';
 export const USER_ID = 'user';
 export const SUMMARIZER_ID = 'summarizer';
+/** 웹에서 사실을 확인하는 모델 */
+export const CHECKER_ID = 'checker';
 /** 끝난 회의를 두고 사용자와 이야기하는 모델 */
 export const ADVISOR_ID = 'advisor';
 
@@ -78,11 +153,11 @@ export const stanceSchema = z.enum(['agree', 'partial', 'rebut', 'ask', 'state']
 
 /**
  * 발언 하나. 채팅의 말풍선 하나다.
- * `host`는 쟁점을 여닫는 사회자, `closing`은 토론이 끝난 뒤 참가자의 마지막 입장이다.
+ * `host`는 쟁점을 여닫는 사회자, `check`는 웹에서 확인한 결과, `closing`은 토론이 끝난 뒤 참가자의 마지막 입장이다.
  */
 export const turnSchema = z.object({
   id: z.string(),
-  kind: z.enum(['host', 'say', 'user', 'closing']),
+  kind: z.enum(['host', 'say', 'user', 'check', 'closing']),
   author: z.string(),
   at: z.string(),
   text: z.string(),
@@ -103,11 +178,13 @@ export const turnSchema = z.object({
   /** 마지막 입장에서 생각이 바뀌었는지와 누구 때문인지 */
   changed: z.boolean().nullable().default(null),
   changedBy: z.string().nullable().default(null),
+  /** `check`일 때 확인한 사실 */
+  facts: z.array(factSchema).default([]),
 });
 export type Turn = z.infer<typeof turnSchema>;
 
 /** AI가 스스로 진행하는 단계 */
-export const phaseSchema = z.enum(['debate', 'closing', 'summarize']);
+export const phaseSchema = z.enum(['candidates', 'debate', 'check', 'closing', 'summarize']);
 export type Phase = z.infer<typeof phaseSchema>;
 
 // ---------- 첫 방식의 회의 (읽기 전용) ----------
@@ -170,7 +247,7 @@ export type ChatMessage = z.infer<typeof chatMessageSchema>;
 
 /** 모델을 한 번 부를 때 쓴 양 */
 export const usageSchema = z.object({
-  /** 참가자의 id, `host`, `summarizer` 또는 `advisor` */
+  /** 참가자의 id, `host`, `checker`, `summarizer` 또는 `advisor` */
   author: z.string(),
   provider: providerIdSchema,
   model: z.string(),
@@ -194,6 +271,12 @@ export const meetingSchema = z.object({
   status: statusSchema,
   agents: z.array(memberSchema),
   materials: z.array(materialSchema),
+  /** 시작하기 전에 사용자가 답한 것 */
+  answers: z.array(answerSchema).default([]),
+  proposals: z.array(proposalSchema).default([]),
+  /** 채점하기 전의 회의는 비어 있다 */
+  candidates: z.array(candidateSchema).default([]),
+  scores: z.array(scoreSchema).default([]),
   turns: z.array(turnSchema).default([]),
   /** 비용을 기록하기 전의 회의는 비어 있다 */
   usage: z.array(usageSchema).default([]),
@@ -226,18 +309,30 @@ export const meetingViewSchema = meetingSchema.extend({
 export type MeetingView = z.infer<typeof meetingViewSchema>;
 
 export const meetingListSchema = z.array(
-  meetingSchema.pick({ id: true, topic: true, status: true, createdAt: true }),
+  meetingSchema
+    .pick({ id: true, topic: true, status: true, createdAt: true })
+    .extend({ title: z.string().nullable() }),
 );
 export type MeetingSummary = z.infer<typeof meetingListSchema>[number];
 
 // ---------- 요청 ----------
 
-export const createMeetingSchema = z.object({
-  topic: z
-    .string()
-    .trim()
-    .min(1, '주제를 입력하세요.')
-    .max(LIMITS.topic, `주제는 ${LIMITS.topic}자까지예요.`),
+const topicSchema = z
+  .string()
+  .trim()
+  .min(1, '주제를 입력하세요.')
+  .max(LIMITS.topic, `주제는 ${LIMITS.topic}자까지예요.`);
+const newMaterialsSchema = z
+  .array(materialSchema)
+  .refine(
+    (files) => files.reduce((sum, f) => sum + f.text.length, 0) <= LIMITS.materials,
+    `자료는 모두 합쳐 ${LIMITS.materials.toLocaleString('ko')}자까지예요.`,
+  );
+
+export const askQuestionsSchema = z.object({ topic: topicSchema, materials: newMaterialsSchema });
+export type AskQuestions = z.infer<typeof askQuestionsSchema>;
+
+export const createMeetingSchema = askQuestionsSchema.extend({
   agents: agentListSchema
     .min(LIMITS.minAgents, `참가자가 ${LIMITS.minAgents}명 이상 있어야 해요.`)
     .refine((agents) => agents.every((a) => a.name !== ''), '모든 참가자의 이름을 입력하세요.')
@@ -245,12 +340,7 @@ export const createMeetingSchema = z.object({
       (agents) => new Set(agents.map((a) => a.name)).size === agents.length,
       '참가자 이름이 서로 달라야 해요.',
     ),
-  materials: z
-    .array(materialSchema)
-    .refine(
-      (files) => files.reduce((sum, f) => sum + f.text.length, 0) <= LIMITS.materials,
-      `자료는 모두 합쳐 ${LIMITS.materials.toLocaleString('ko')}자까지예요.`,
-    ),
+  answers: z.array(answerSchema).max(LIMITS.questions).default([]),
 });
 export type CreateMeeting = z.infer<typeof createMeetingSchema>;
 

@@ -12,6 +12,8 @@ const configSchema = z.object({
   /** 누군가 손을 든 뒤 나머지를 기다리는 시간 */
   handWaitSeconds: z.number().positive(),
   summarizer: z.object({ provider: providerIdSchema, model: z.string() }),
+  /** 웹에서 사실을 확인하는 Claude 모델. 검색은 `claude` CLI만 한다 */
+  checkerModel: z.string(),
   /** 100만 토큰당 달러. 사용량만 알려 주는 Gemini의 비용을 계산한다 */
   prices: z.record(
     z.string(),

@@ -19,9 +19,14 @@ const outputSchema = z.object({
     .optional(),
 });
 
-/** 로그인된 `claude` CLI. 도구 · 설정 · MCP를 모두 끄고 답변만 받는다 */
-export const callClaude: CallModel = async ({ model, system, prompt, schema }) => {
-  const args = ['-p', '--model', model, '--tools', '', '--setting-sources', ''];
+/**
+ * 로그인된 `claude` CLI. 도구 · 설정 · MCP를 모두 끄고 답변만 받는다.
+ * 검색할 때도 WebSearch만 켠다. WebFetch는 웹페이지에 숨은 지시로 이 컴퓨터의 주소를 읽게 될 수 있다.
+ */
+export const callClaude: CallModel = async ({ model, system, prompt, schema, search = false }) => {
+  const args = ['-p', '--model', model, '--tools', search ? 'WebSearch' : ''];
+  if (search) args.push('--allowedTools', 'WebSearch');
+  args.push('--setting-sources', '');
   args.push('--strict-mcp-config', '--no-session-persistence', '--system-prompt', system);
   args.push('--output-format', 'json', '--json-schema', JSON.stringify(schema));
 

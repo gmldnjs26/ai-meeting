@@ -37,7 +37,9 @@ export function HistoryMenu() {
             onClick={() => popoverRef.current?.hidePopover()}
             className="block rounded-lg px-3 py-2.5 hover:bg-fill-hover"
           >
-            <b className="block truncate">{meeting.topic}</b>
+            <b title={meeting.topic} className="block truncate">
+              {meeting.title ?? meeting.topic}
+            </b>
             <span className="text-[13px] text-label-secondary">
               {new Date(meeting.createdAt).toLocaleDateString('ko')} ·{' '}
               {STATUS_LABEL[meeting.status]}

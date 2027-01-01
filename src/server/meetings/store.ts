@@ -64,7 +64,13 @@ export const findMeeting = (id: string) => state().meetings.get(id);
 export const listMeetings = (): MeetingSummary[] =>
   [...state().meetings.values()]
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .map(({ id, topic, status, createdAt }) => ({ id, topic, status, createdAt }));
+    .map(({ id, topic, status, createdAt, result }) => ({
+      id,
+      topic,
+      status,
+      createdAt,
+      title: result?.title ?? null,
+    }));
 
 export function saveMeeting(meeting: Meeting) {
   state().meetings.set(meeting.id, meeting);

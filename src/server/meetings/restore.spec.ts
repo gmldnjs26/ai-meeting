@@ -33,3 +33,20 @@ test('토론하던 회의는 멈춘 단계에서 다시 시작할 수 있게 한
 test('사용자가 멈춘 회의는 그대로 둔다', () => {
   expect(restoreMeeting({ ...current, status: 'paused' }).status).toBe('paused');
 });
+
+test('근거를 표시하기 전의 기획안도 읽는다', () => {
+  const old = {
+    title: '안',
+    summary: '',
+    reasons: ['이유'],
+    plan: [],
+    disagreements: [],
+    risks: [],
+    nextActions: [],
+  };
+  const messages = [{ author: 'claude', at: '', phase: 'summarize', content: old }];
+  const meeting = restoreMeeting({ ...current, result: old, messages });
+  const upgraded = { verdict: 'adopt', reasons: [{ text: '이유', basis: null, factId: '' }] };
+  expect(meeting.result).toMatchObject(upgraded);
+  expect(meeting.messages[0].content).toMatchObject(upgraded);
+});

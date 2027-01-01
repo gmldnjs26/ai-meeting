@@ -2,12 +2,14 @@
 
 import { Fragment } from 'react';
 
-import type { MeetingView, Turn } from '@/api/schema';
+import { CHECKER_ID, type MeetingView, type Turn } from '@/api/schema';
 import { cn } from '@/lib/cn';
 import { toneOf } from '@/modules/_common/components/Avatar';
 
 import { useTyping } from '../hooks/use-typing';
 import { agentIndex, agentName, issueNumber, waitedBefore } from '../utils/view';
+import { CandidateTable } from './CandidateTable';
+import { FactList } from './FactList';
 import { HostTurn } from './HostTurn';
 import { Speech } from './Speech';
 import { TurnBubble } from './TurnBubble';
@@ -26,6 +28,12 @@ export function DebateConversation({ view }: { view: MeetingView }) {
       <p aria-live="polite" className="sr-only">
         {spoken && `${agentName(view, spoken.author)}: ${spoken.text}`}
       </p>
+      {view.scores.length > 0 && (
+        <section className="grid gap-3">
+          <h2 className="text-xl leading-snug font-bold">후보와 점수</h2>
+          <CandidateTable view={view} />
+        </section>
+      )}
       {view.turns.slice(0, shown + 1).map((turn, index) => (
         <Fragment key={turn.id}>
           {turn.id === firstClosing && (
@@ -42,16 +50,23 @@ export function DebateConversation({ view }: { view: MeetingView }) {
       {speaking.map((id) =>
         view.agents.some((a) => a.id === id) ? (
           <Speech key={id} view={view} author={id}>
-            <Typing>입력하고 있어요…</Typing>
+            <Typing>{doing(view)}</Typing>
           </Speech>
         ) : (
           <Typing key={id} centered>
-            {agentName(view, id)}가 정리하고 있어요…
+            {id === CHECKER_ID
+              ? '결론을 떠받치는 주장을 웹에서 확인하고 있어요…'
+              : `${agentName(view, id)}가 정리하고 있어요…`}
           </Typing>
         ),
       )}
     </div>
   );
+}
+
+function doing({ status, candidates }: MeetingView): string {
+  if (status !== 'candidates') return '입력하고 있어요…';
+  return candidates.length === 0 ? '후보를 생각하고 있어요…' : '후보를 채점하고 있어요…';
 }
 
 function TurnRow({ view, turn, chars }: { view: MeetingView; turn: Turn; chars: number }) {
@@ -60,6 +75,14 @@ function TurnRow({ view, turn, chars }: { view: MeetingView; turn: Turn; chars: 
       return <HostTurn turn={turn} number={issueNumber(view.turns, turn)} chars={chars} />;
     case 'user':
       return <UserTurn text={turn.text} />;
+    case 'check':
+      return (
+        <section className="grid gap-3 rounded-xl border border-separator bg-well px-4 py-3">
+          <h2 className="font-bold text-accent">사실 확인</h2>
+          <p>{turn.text}</p>
+          {turn.facts.length > 0 && <FactList facts={turn.facts} />}
+        </section>
+      );
     case 'say':
     case 'closing':
       return <TurnBubble view={view} turn={turn} chars={chars} />;

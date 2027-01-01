@@ -6,6 +6,7 @@
     "provider": "claude",
     "model": "opus"
   },
+  "checkerModel": "sonnet",
   "models": {
     "claude": [
       "opus",

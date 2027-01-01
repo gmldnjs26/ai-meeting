@@ -4,13 +4,18 @@ import { HOST_ID, type Member, type Turn } from '@/api/schema';
 export const SAYS_PER_ISSUE = 7;
 /** 이만큼 말하기 전에는 사회자가 토론을 끝내지 못한다 */
 export const MIN_SAYS = 14;
+/** 틀린 사실이 나와 다시 여는 토론에서 말하는 횟수 */
+export const SAYS_AFTER_CHECK = SAYS_PER_ISSUE;
+/** 사실 확인은 이만큼까지만 한다 */
+const MAX_CHECKS = 2;
 /** 두 사람만 이만큼 주고받았으면 다른 사람에게 넘긴다 */
 const DUEL_LIMIT = 4;
 
 export const says = (turns: readonly Turn[]) => turns.filter((t) => t.kind === 'say');
 
 export type Step =
-  | { kind: 'host' }
+  /** `last`면 새 쟁점을 열지 않고 지금 쟁점의 결론만 낸다 */
+  | { kind: 'host'; last: boolean }
   /** 손을 든 사람이 말한다. 새 쟁점에 아무도 손을 들지 않으면 건너뛰지 않고 `fallback`이 말한다 */
   | { kind: 'say'; fallback: string; canSkip: boolean }
   | { kind: 'close' };
@@ -22,12 +27,18 @@ export function nextStep(
   { maxTurns, finishRequested }: { maxTurns: number; finishRequested: boolean },
 ): Step {
   const spoken = says(turns);
-  if (finishRequested || spoken.length >= maxTurns) return { kind: 'close' };
+  if (finishRequested) return { kind: 'close' };
   const lastHost = turns.findLastIndex((t) => t.kind === 'host');
-  if (lastHost === -1) return { kind: 'host' };
+  if (lastHost === -1) return { kind: 'host', last: false };
+  // 틀린 사실이 나왔으면 그것을 두고 새 쟁점을 연다
+  const lastCheck = turns.findLastIndex((t) => t.kind === 'check');
+  if (lastCheck > lastHost) return { kind: 'host', last: false };
   // 끝내기로 한 사회자는 새 쟁점을 열지 않는다
   if (turns[lastHost].issue === null) return { kind: 'close' };
-  if (says(turns.slice(lastHost)).length >= SAYS_PER_ISSUE) return { kind: 'host' };
+  const limit =
+    lastCheck === -1 ? maxTurns : says(turns.slice(0, lastCheck)).length + SAYS_AFTER_CHECK;
+  if (spoken.length >= limit) return { kind: 'host', last: true };
+  if (says(turns.slice(lastHost)).length >= SAYS_PER_ISSUE) return { kind: 'host', last: false };
   const canSkip = says(turns.slice(lastHost)).length > 0;
   return { kind: 'say', fallback: nextSpeaker(turns, agents), canSkip };
 }
@@ -61,6 +72,21 @@ export function nextSpeaker(turns: readonly Turn[], agents: readonly Pick<Member
 export function unansweredUserTurns(turns: readonly Turn[]): Turn[] {
   const seen = turns.reduce((max, t) => (t.kind === 'user' ? max : Math.max(max, t.seen)), 0);
   return turns.slice(seen).filter((t) => t.kind === 'user');
+}
+
+/** 토론이 끝난 뒤의 단계. 결론을 떠받치는 사실을 확인하고, 다시 토론했으면 새로 나온 주장도 확인한다 */
+export function afterDebate(turns: readonly Turn[], finishRequested: boolean): 'check' | 'closing' {
+  const checks = turns.filter((t) => t.kind === 'check').length;
+  if (checks === 0) return 'check';
+  const talkedSince = says(turns.slice(turns.findLastIndex((t) => t.kind === 'check'))).length > 0;
+  return !finishRequested && talkedSince && checks < MAX_CHECKS ? 'check' : 'closing';
+}
+
+/** 사실 확인 뒤의 단계. 틀린 주장이 있으면 한 번만 토론을 다시 연다 */
+export function afterCheck(turns: readonly Turn[], finishRequested: boolean): 'debate' | 'closing' {
+  const checks = turns.filter((t) => t.kind === 'check');
+  const wrong = checks.at(-1)?.facts.some((f) => f.verdict === 'wrong') ?? false;
+  return wrong && !finishRequested && checks.length < MAX_CHECKS ? 'debate' : 'closing';
 }
 
 export const canFinish = (turns: readonly Turn[]) => says(turns).length >= MIN_SAYS;

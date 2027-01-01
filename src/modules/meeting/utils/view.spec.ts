@@ -1,6 +1,14 @@
 import { type MeetingView, meetingViewSchema } from '@/api/schema';
 
-import { agentName, currentStep, issueNumber, issuesOf, waitedBefore } from './view';
+import {
+  agentName,
+  candidateRows,
+  currentStep,
+  issueNumber,
+  issuesOf,
+  stepsOf,
+  waitedBefore,
+} from './view';
 
 const view = (patch: object = {}): MeetingView =>
   meetingViewSchema.parse({
@@ -29,8 +37,26 @@ const host = (issue: string | null, settled: string | null) => ({
 
 test('단계 순서 — 멈추면 토론, 중단되면 멈춘 단계, 끝나면 마지막 다음', () => {
   expect(currentStep(view({ status: 'paused' }))).toBe(0);
-  expect(currentStep(view({ status: 'error', failedPhase: 'closing' }))).toBe(1);
+  expect(currentStep(view({ status: 'error', failedPhase: 'closing' }))).toBe(2);
   expect(currentStep(view({ status: 'done' }))).toBe(3);
+});
+test('채점과 사실 확인이 없던 옛 회의에는 그 단계를 보여 주지 않는다', () => {
+  const ids = (patch: object) => stepsOf(view(patch)).map((s) => s.id);
+  expect(ids({ status: 'done' })).toEqual(['debate', 'closing', 'summarize']);
+  expect(ids({ status: 'candidates' })).toHaveLength(5);
+  expect(currentStep(view({ status: 'candidates' }))).toBe(0);
+});
+test('후보는 평균 점수가 높은 것부터이고 채점하지 않은 칸은 비운다', () => {
+  const candidates = ['c1', 'c2', 'c3'].map((id) => ({ id, title: id, description: '' }));
+  const score = (candidateId: string, value: number) => ({
+    author: 'a1',
+    candidateId,
+    score: value,
+    reason: '',
+  });
+  const rows = candidateRows(view({ candidates, scores: [score('c1', 2), score('c2', 4)] }));
+  expect(rows.map((r) => r.candidate.id)).toEqual(['c2', 'c1', 'c3']);
+  expect(rows[2]).toMatchObject({ scores: [null], average: null });
 });
 test('참가자가 아닌 사람의 이름', () => {
   expect(agentName(view(), 'a1')).toBe('기획자');

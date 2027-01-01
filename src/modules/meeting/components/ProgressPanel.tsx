@@ -1,10 +1,13 @@
+'use client';
+
+import { useState } from 'react';
+
 import type { MeetingView } from '@/api/schema';
 import { cn } from '@/lib/cn';
 import { Panel, PanelTitle } from '@/modules/_common/components/Panel';
 import { Hint } from '@/modules/_common/components/Text';
 
-import { STEPS } from '../consts/steps';
-import { currentStep, issuesOf, type IssueState } from '../utils/view';
+import { currentStep, issuesOf, type IssueState, stepsOf } from '../utils/view';
 
 const ISSUE_LABEL: Record<IssueState, string> = {
   open: '논의 중',
@@ -32,7 +35,7 @@ export function ProgressPanel({ view, onIssue }: Props) {
       </PanelTitle>
       {files.length > 0 && <Hint>자료: {files.join(', ')}</Hint>}
       <ol className="mt-4 grid gap-2">
-        {STEPS.map((step, index) => (
+        {stepsOf(view).map((step, index) => (
           <li
             key={step.id}
             aria-current={index === now ? 'step' : undefined}
@@ -74,21 +77,7 @@ export function ProgressPanel({ view, onIssue }: Props) {
                   >
                     {issue}
                   </button>
-                  <p
-                    title={settled ?? undefined}
-                    className="mt-1 line-clamp-3 text-label-secondary"
-                  >
-                    <span
-                      className={cn(
-                        'font-semibold',
-                        state === 'settled' && 'text-positive',
-                        state === 'open' && 'text-accent',
-                      )}
-                    >
-                      {ISSUE_LABEL[state]}
-                    </span>{' '}
-                    {settled}
-                  </p>
+                  <Settled state={state} text={settled ?? ''} />
                 </div>
               </li>
             ))}
@@ -96,5 +85,39 @@ export function ProgressPanel({ view, onIssue }: Props) {
         </>
       )}
     </Panel>
+  );
+}
+
+/** 이보다 길면 세 줄을 넘을 수 있다 */
+const LONG = 70;
+
+/** 쟁점의 결론. 길면 세 줄만 보이고 펼쳐서 읽는다 */
+function Settled({ state, text }: { state: IssueState; text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mt-1 text-label-secondary">
+      <p className={cn('text-pretty', !open && 'line-clamp-3')}>
+        <span
+          className={cn(
+            'font-semibold',
+            state === 'settled' && 'text-positive',
+            state === 'open' && 'text-accent',
+          )}
+        >
+          {ISSUE_LABEL[state]}
+        </span>{' '}
+        {text}
+      </p>
+      {text.length > LONG && (
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="mt-0.5 text-[13px] text-accent hover:underline"
+        >
+          {open ? '접기' : '더 보기'}
+        </button>
+      )}
+    </div>
   );
 }

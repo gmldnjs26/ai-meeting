@@ -1,15 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
-import { z, ZodError } from 'zod';
+import { z } from 'zod';
 
 import {
   controlSchema,
   createMeetingSchema,
   HOST_ID,
   type Meeting,
-  type Member,
   phaseSchema,
-  planSchema,
   saySchema,
   stanceSchema,
   SUMMARIZER_ID,
@@ -21,11 +19,14 @@ import { assertKnownModels } from '../agents';
 import { config } from '../config';
 import { InputError } from '../errors';
 import { writeData } from '../files';
-import { callerOf, isAvailable } from '../providers';
-import { canFinish, nextStep, says } from './flow';
+import { isAvailable } from '../providers';
+import { proposeCandidates, scoreCandidates } from './candidates';
+import { checkFacts } from './check';
+import { afterCheck, afterDebate, canFinish, nextStep, says } from './flow';
 import { chooseHand, collectHands } from './hands';
 import { toMarkdown } from './markdown';
-import { plainText } from './plain-text';
+import { withoutBold } from './plain-text';
+import { planReplySchema, tidyPlan } from './plan';
 import {
   closingPrompt,
   handPrompt,
@@ -36,6 +37,7 @@ import {
   summaryPrompt,
   systemFor,
 } from './prompts';
+import { addTurn, ask, setSpeaking } from './steps';
 import { runningMeetings, saveMeeting } from './store';
 
 const text = z.string().trim().min(1);
@@ -61,81 +63,17 @@ const handReplySchema = z.object({
 });
 const closingReplySchema = z.object({ text, changed: z.boolean(), changedBy: z.string() });
 
-type Speaker = Pick<Member, 'id' | 'name' | 'provider' | 'model'>;
-
-const ATTEMPTS = 2;
-
-/** 모델에게 묻고 답을 파싱한다. 발언이 수십 번이라 한 번의 실패로 멈추지 않게 다시 한 번 묻는다 */
-export async function ask<T>(
-  meeting: Meeting,
-  speaker: Speaker,
-  system: string,
-  prompt: string,
-  reply: z.ZodType<T>,
-): Promise<T> {
-  const schema = z.toJSONSchema(reply);
-  delete schema.$schema; // 답변 형식에는 필요 없는 메타 정보다
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      const { answer, usage } = await callerOf(speaker.provider)({
-        model: speaker.model,
-        system,
-        prompt,
-        schema,
-      });
-      // 형식이 틀린 답도 비용은 든다
-      meeting.usage.push({
-        author: speaker.id,
-        provider: speaker.provider,
-        model: speaker.model,
-        ...usage,
-      });
-      return reply.parse(answer);
-    } catch (error) {
-      console.error(`[meetings] ${speaker.name} ${attempt}번째 시도 실패`, error);
-      if (attempt < ATTEMPTS) continue;
-      const reason =
-        error instanceof ZodError ? '답변 형식이 맞지 않아요.' : (error as Error).message;
-      throw new Error(`${speaker.name}: ${reason}`);
-    }
-  }
-}
-
-type NewTurn = Pick<Turn, 'kind' | 'author' | 'text' | 'seen'> & Partial<Turn>;
-
-function addTurn(meeting: Meeting, turn: NewTurn) {
-  meeting.turns.push({
-    replyTo: null,
-    askTo: null,
-    issue: null,
-    settled: null,
-    alsoRaised: [],
-    stance: null,
-    changed: null,
-    changedBy: null,
-    ...turn,
-    text: plainText(turn.text),
-    id: `t${meeting.turns.length + 1}`,
-    at: new Date().toISOString(),
-  });
-}
-
-function setSpeaking(meeting: Meeting, ids: string[]) {
-  meeting.speaking = ids;
-  saveMeeting(meeting);
-}
-
 const orNull = (value: string) => (value.trim() === '' ? null : value.trim());
 const idOf = ({ agents }: Meeting, name: string) =>
   agents.find((a) => a.name === name.trim())?.id ?? null;
 
-async function hostTurn(meeting: Meeting) {
+async function hostTurn(meeting: Meeting, last: boolean) {
   const seen = meeting.turns.length;
   const first = seen === 0;
   const host = { id: HOST_ID, name: '사회자', ...config().summarizer };
-  const prompt = hostPrompt(meeting, config().maxTurns);
+  const prompt = hostPrompt(meeting, config().maxTurns, last);
   const reply = await ask(meeting, host, HOST_SYSTEM, prompt, hostReplySchema);
-  const finish = reply.finish && canFinish(meeting.turns);
+  const finish = last || (reply.finish && canFinish(meeting.turns));
   addTurn(meeting, {
     kind: 'host',
     author: HOST_ID,
@@ -218,7 +156,7 @@ async function debate(meeting: Meeting) {
       finishRequested,
     });
     if (step.kind === 'close') {
-      meeting.status = 'closing';
+      meeting.status = afterDebate(meeting.turns, finishRequested);
       return;
     }
     const spoke = step.kind === 'say' && (await raisedTurn(meeting));
@@ -227,7 +165,7 @@ async function debate(meeting: Meeting) {
     } else if (!spoke) {
       // 정리할 때가 됐거나, 이 쟁점에 더 말할 사람이 없다
       setSpeaking(meeting, [HOST_ID]);
-      await hostTurn(meeting);
+      await hostTurn(meeting, step.kind === 'host' && step.last);
     }
     setSpeaking(meeting, []);
   }
@@ -270,13 +208,14 @@ async function closing(meeting: Meeting) {
 async function summarize(meeting: Meeting) {
   setSpeaking(meeting, [SUMMARIZER_ID]);
   const summarizer = { id: SUMMARIZER_ID, name: '서기', ...config().summarizer };
-  const plan = await ask(
+  const reply = await ask(
     meeting,
     summarizer,
     SUMMARIZER_SYSTEM,
     summaryPrompt(meeting),
-    planSchema,
+    planReplySchema,
   );
+  const plan = tidyPlan(planReplySchema.parse(withoutBold(reply)), meeting);
   meeting.result = plan;
   meeting.status = 'done';
   writeData(`${meeting.id}.md`, toMarkdown(meeting, plan));
@@ -289,7 +228,20 @@ async function run(meeting: Meeting): Promise<void> {
   if (running.has(meeting.id)) return;
   running.add(meeting.id);
   try {
-    if (meeting.status === 'debate') await debate(meeting);
+    if (meeting.status === 'candidates') {
+      await proposeCandidates(meeting);
+      await scoreCandidates(meeting);
+      meeting.status = 'debate';
+    }
+    // 틀린 사실이 나오면 토론으로 한 번 돌아간다
+    while (meeting.status === 'debate' || meeting.status === 'check') {
+      if (meeting.status === 'debate') {
+        await debate(meeting);
+      } else {
+        await checkFacts(meeting);
+        meeting.status = afterCheck(meeting.turns, meeting.finishRequested);
+      }
+    }
     if (meeting.status === 'closing') await closing(meeting);
     if (meeting.status === 'summarize') await summarize(meeting);
   } catch (error) {
@@ -306,7 +258,7 @@ async function run(meeting: Meeting): Promise<void> {
 
 /** 회의를 만들고 바로 돌려준다. 진행은 뒤에서 계속되고 화면은 SSE로 본다 */
 export function createMeeting(input: unknown): Meeting {
-  const { topic, agents, materials } = createMeetingSchema.parse(input);
+  const { topic, agents, materials, answers } = createMeetingSchema.parse(input);
   assertKnownModels(agents);
   const blocked = agents.find((a) => !isAvailable(a.provider));
   if (blocked) {
@@ -316,9 +268,13 @@ export function createMeeting(input: unknown): Meeting {
     id: randomUUID(),
     topic,
     createdAt: new Date().toISOString(),
-    status: 'debate',
+    status: 'candidates',
     agents: agents.map((a, index) => ({ id: `a${index + 1}`, ...a })),
     materials: materials.filter((m) => m.text.trim() !== ''),
+    answers: answers.filter((a) => a.answer !== ''),
+    proposals: [],
+    candidates: [],
+    scores: [],
     turns: [],
     usage: [],
     speaking: [],

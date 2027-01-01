@@ -13,13 +13,55 @@ import { useReadFiles } from '@/modules/material/hooks/use-read-files';
 import { collectMaterials } from '@/modules/material/utils/collect';
 import { useDraft } from '@/store/draft';
 
+import { useAskQuestions } from '../hooks/use-ask-questions';
 import { useCreateMeeting } from '../hooks/use-create-meeting';
+import { QuestionFields } from './QuestionFields';
 
 export function TopicForm({ agents }: { agents: Agent[] }) {
   const { topic, note, files, update } = useDraft();
   const [dragging, setDragging] = useState(false);
   const readFiles = useReadFiles();
   const createMeeting = useCreateMeeting();
+  const askQuestions = useAskQuestions();
+  const [answers, setAnswers] = useState<readonly string[]>([]);
+  const materials = collectMaterials(note, files);
+  const asked = askQuestions.variables;
+  // 묻고 나서 주제나 자료를 고쳤으면 그 질문은 버린다
+  const questions =
+    askQuestions.data !== undefined &&
+    asked?.topic === topic &&
+    JSON.stringify(asked.materials) === JSON.stringify(materials)
+      ? askQuestions.data
+      : [];
+  const busy =
+    readFiles.isPending ||
+    askQuestions.isPending ||
+    createMeeting.isPending ||
+    createMeeting.isSuccess;
+
+  function start() {
+    createMeeting.mutate({
+      topic,
+      agents,
+      materials,
+      answers: questions.map(({ question }, index) => ({
+        question,
+        answer: answers[index] ?? '',
+      })),
+    });
+  }
+
+  function submit() {
+    if (questions.length > 0) {
+      start();
+      return;
+    }
+    setAnswers([]);
+    askQuestions.mutate(
+      { topic, materials },
+      { onSuccess: (list) => list.length === 0 && start() },
+    );
+  }
 
   function drop(event: DragEvent) {
     event.preventDefault();
@@ -36,7 +78,7 @@ export function TopicForm({ agents }: { agents: Agent[] }) {
       )}
       onSubmit={(event) => {
         event.preventDefault();
-        createMeeting.mutate({ topic, agents, materials: collectMaterials(note, files) });
+        submit();
       }}
       onDragOver={(event) => {
         event.preventDefault();
@@ -62,14 +104,31 @@ export function TopicForm({ agents }: { agents: Agent[] }) {
       <MaterialField reading={readFiles.isPending} onFiles={(list) => readFiles.mutate(list)} />
       <ErrorText>{readFiles.error?.message}</ErrorText>
       <ErrorText>{createMeeting.error?.message}</ErrorText>
-      <Button
-        type="submit"
-        variant="primary"
-        className="justify-self-end"
-        disabled={readFiles.isPending || createMeeting.isPending || createMeeting.isSuccess}
-      >
-        회의 시작
-      </Button>
+      <ErrorText>{askQuestions.error?.message}</ErrorText>
+      {questions.length > 0 && (
+        <QuestionFields
+          questions={questions}
+          answers={answers}
+          onChange={(index, answer) =>
+            setAnswers(questions.map((_, i) => (i === index ? answer : (answers[i] ?? ''))))
+          }
+        />
+      )}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {askQuestions.isPending && (
+          <p role="status" className="text-[13px] text-label-secondary motion-safe:animate-pulse">
+            먼저 물어볼 것이 있는지 보고 있어요…
+          </p>
+        )}
+        {questions.length === 0 && (
+          <Button disabled={busy || topic.trim() === ''} onClick={start}>
+            질문 없이 시작
+          </Button>
+        )}
+        <Button type="submit" variant="primary" disabled={busy}>
+          회의 시작
+        </Button>
+      </div>
     </form>
   );
 }

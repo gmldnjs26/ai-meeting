@@ -76,7 +76,7 @@ export function MeetingRoom({ initial }: { initial: MeetingView }) {
       >
         {result !== undefined && (
           <Scroller label="기획안" hidden={tab === 'talk' || tab === 'ask'}>
-            <PlanView id={view.id} plan={result} />
+            <PlanView view={view} plan={result} />
           </Scroller>
         )}
         <Scroller
